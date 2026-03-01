@@ -46,6 +46,12 @@ a robot has motors. each motor needs a controller. today that means:
 - configuration files per node
 - separate power and data cables
 
+<p align="center">
+  <img src="docs/img/wiring-mess.jpg" width="380" alt="BVR1 robot chassis with a mess of CAN wires, VESCs, and Wago connectors" />
+  <img src="docs/img/dev-desk.jpg" width="380" alt="BVR2 robot chassis on a development desk with exposed wiring" />
+</p>
+<p align="center"><sub>the problem: 4 motors × (CAN + power + signal) = a lot of wires</sub></p>
+
 **torc replaces all of that with a single ethernet cable per node.**
 
 ```
