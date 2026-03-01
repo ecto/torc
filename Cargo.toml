@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/torc-protocol",
+    "crates/torc-foc",
+    "crates/torc-node",
+    "crates/torc-brain",
+    "crates/torc-cli",
+    "sim/motor-model",
+    "sim/virtual-network",
+]
+# firmware/ excluded — requires ESP32 toolchain
+# cd firmware && cargo build --target xtensa-esp32s3-espidf
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ecto/torc"
+
+[workspace.dependencies]
+torc-protocol = { path = "crates/torc-protocol" }
+torc-foc = { path = "crates/torc-foc" }
+torc-node = { path = "crates/torc-node" }
+torc-brain = { path = "crates/torc-brain" }
+serde = { version = "1", default-features = false, features = ["derive"] }
+postcard = { version = "1", default-features = false }
+tokio = { version = "1", features = ["full"] }
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+libm = "0.2"

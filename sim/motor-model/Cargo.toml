@@ -1,0 +1,10 @@
+[package]
+name = "torc-motor-model"
+description = "PMSM motor electrical + mechanical simulation for testing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+torc-foc = { workspace = true }

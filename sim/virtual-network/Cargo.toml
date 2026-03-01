@@ -1,0 +1,17 @@
+[package]
+name = "torc-virtual-network"
+description = "Virtual TORC network: run multiple nodes in one process for testing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+torc-protocol = { workspace = true, features = ["std"] }
+torc-node = { workspace = true }
+torc-brain = { workspace = true }
+torc-foc = { workspace = true }
+torc-motor-model = { path = "../motor-model" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

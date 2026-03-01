@@ -1,0 +1,18 @@
+[package]
+name = "torc-protocol"
+description = "TORC wire protocol: frame format, message types, and codec."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+postcard = { workspace = true }
+sha2 = { version = "0.10.9", default-features = false }
+hmac = { version = "0.12.1", default-features = false }
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["fast"] }
+
+[features]
+default = []
+std = ["serde/std", "postcard/use-std"]

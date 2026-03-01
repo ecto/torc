@@ -1,0 +1,17 @@
+[package]
+name = "torc-foc"
+description = "Field-oriented control for BLDC/PMSM motors. Pure math, zero dependencies, no_std."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libm = { workspace = true }
+
+[dev-dependencies]
+approx = "0.5"
+
+[features]
+default = []
+std = []

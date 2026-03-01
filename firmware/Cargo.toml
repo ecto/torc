@@ -1,0 +1,19 @@
+[package]
+name = "torc-firmware"
+description = "Universal TORC node firmware. Same binary, any role."
+version.workspace = true
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+# This crate is NOT part of the workspace — it targets ESP32-S3 and requires
+# the ESP-IDF toolchain. Build separately:
+#   cd firmware && cargo build --target xtensa-esp32s3-espidf --release
+
+[dependencies]
+torc-protocol = { path = "../crates/torc-protocol" }
+torc-foc = { path = "../crates/torc-foc" }
+torc-node = { path = "../crates/torc-node", default-features = false }
+
+# ESP-IDF dependencies (uncomment when building for ESP32):
+# esp-idf-svc = "0.49"
+# esp-idf-hal = "0.44"

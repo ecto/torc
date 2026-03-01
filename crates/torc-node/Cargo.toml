@@ -1,0 +1,16 @@
+[package]
+name = "torc-node"
+description = "TORC node framework: discovery, pub/sub, heartbeat, time sync."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+torc-protocol = { workspace = true }
+serde = { workspace = true }
+postcard = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["torc-protocol/std"]
