@@ -1,0 +1,23 @@
+--- a	2026-12-19 23:26:17.661121238 +0000
++++ torc_a25_pour.rs	2026-12-19 23:26:17.671121433 +0000
+@@ -66,7 +66,8 @@
+ }
+ fn pad_cells(b: &Pcb, r: &str, net: &str) -> Vec<(usize, usize)> {
+     let f = b.footprints.iter().find(|f| f.reference == r).unwrap_or_else(|| panic!("{r}"));
+-    assert_eq!(f.rotation, 0.);
++    let rot = f.rotation.rem_euclid(360.);
++    assert!([0., 90., 180., 270.].contains(&rot), "{r} rotation {rot}");
+     let mut out = vec![];
+     for p in f.pads.iter().filter(|p| p.net.as_deref() == Some(net)) {
+         let (w, h) = match p.shape {
+@@ -74,7 +75,9 @@
+             PadShape::Rect { width, height } | PadShape::Oval { width, height } | PadShape::RoundRect { width, height, .. } => (width, height),
+             _ => (0.3, 0.3),
+         };
+-        let (cx, cy) = (f.position.x + p.position.x, f.position.y + p.position.y);
++        let (w, h) = if rot == 90. || rot == 270. { (h, w) } else { (w, h) };
++        let (ox, oy) = match rot as i32 { 90 => (-p.position.y, p.position.x), 180 => (-p.position.x, -p.position.y), 270 => (p.position.y, -p.position.x), _ => (p.position.x, p.position.y) };
++        let (cx, cy) = (f.position.x + ox, f.position.y + oy);
+         let layers: Vec<usize> = if p.pad_type == PadType::THT { vec![0, 1, 2, 3] } else { LAYERS.iter().enumerate().filter(|(_, l)| p.layers.contains(l)).map(|(i, _)| i).collect() };
+         let (nx, ny) = ((w / H).ceil() as i64, (h / H).ceil() as i64);
+         for l in layers {

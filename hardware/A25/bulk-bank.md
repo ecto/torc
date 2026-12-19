@@ -49,3 +49,9 @@ every load step excites it. 48 V boards that drop their electrolytics need a dam
 ## Board work
 Remove C30, C31 and their THT lands; place eight 1210s and one SMD can; re-route the VM/GND
 corner; re-pour; DRC with parity; refresh BOM. The routing runs on a remote build server.
+
+## Status (2026-12-19)
+Built in `bank/` (`bank-remote.sh` runs the route, pour and DRC): eight 1210 bulk caps, C44 moved to
+(53.50, 29.25) on the back to clear U1. DRC: 0 errors, 0 unconnected, 67 silk_over_copper warnings
+(ART1/ART2). `bank/vcad-patches/` holds the vcad example fixes this needed (pour rotation, via sites
+near no-net pads).

@@ -1,0 +1,36 @@
+--- a	2026-12-19 23:34:48.078114081 +0000
++++ torc_a25_route.rs	2026-12-19 23:34:48.087114293 +0000
+@@ -311,6 +311,24 @@
+ }
+ 
+ /// Copper faults alone. Hand legs are judged on these; an acute joint is a fab finding fixed afterwards.
++/// True when a via at (x, y) comes within mask/clearance reach of a pad that carries no net (the DRC pass skips those).
++fn near_nc_pad(b: &Pcb, x: f64, y: f64) -> bool {
++    b.footprints.iter().any(|f| {
++        let rot = f.rotation.rem_euclid(360.);
++        f.pads.iter().filter(|p| p.net.is_none()).any(|p| {
++            let (w, h) = match p.shape {
++                PadShape::Circle { diameter } => (diameter, diameter),
++                PadShape::Rect { width, height } | PadShape::Oval { width, height } | PadShape::RoundRect { width, height, .. } => (width, height),
++                _ => (0.3, 0.3),
++            };
++            let (w, h) = if rot == 90. || rot == 270. { (h, w) } else { (w, h) };
++            let (ox, oy) = match rot as i32 { 90 => (-p.position.y, p.position.x), 180 => (-p.position.x, -p.position.y), 270 => (p.position.y, -p.position.x), _ => (p.position.x, p.position.y) };
++            let (dx, dy) = (((x - f.position.x - ox).abs() - w / 2.).max(0.), ((y - f.position.y - oy).abs() - h / 2.).max(0.));
++            dx.hypot(dy) < 0.275 + 0.25
++        })
++    })
++}
++
+ fn drc_hard(b: &Pcb) -> usize {
+     check_drc(b)
+         .iter()
+@@ -872,7 +890,7 @@
+                 let mut done = false;
+                 for s in c {
+                     via(&mut b, w[0], s.0, s.1, 0.55, 0.25);
+-                    if drc_hard(&b) == h0 {
++                    if drc_hard(&b) == h0 && !near_nc_pad(&b, s.0, s.1) {
+                         clean += 1;
+                         if let Some(p) = try_maze(&b, l, w[0], s, (f(5), f(6)), SIG) {
+                             run(&mut b, w[0], l, SIG, &p);
