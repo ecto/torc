@@ -1,7 +1,7 @@
 set -e
-s=/private/tmp/claude-501/s/009709138898/scratchpad; w=$s/vcad-a5205/target; o=$s/a25out; h=$o/h
+s=${SCRATCH:-$PWD}; w=$s/vcad-a5205/target; o=$s/a25out; h=$o/h
 rm -rf $h && mkdir -p $h && cp -R $o/Muni.pretty $o/fp-lib-table $h/
-L=$(grep -n "^\]" $o/routed-best.loon | tail -1 | cut -d: -f1); head -n $((L-1)) $o/routed-best.loon > $h/b.loon; cat $s/hand.loon >> $h/b.loon; tail -n +$L $o/routed-best.loon >> $h/b.loon; perl -i $s/hand.sub.pl $h/b.loon; perl -i -ne 'BEGIN{open D,"</private/tmp/claude-501/s/009709138898/scratchpad/dangle.del";%d=map{$_=>1}<D>} print unless $d{$_}' $h/b.loon
+L=$(grep -n "^\]" $o/routed-best.loon | tail -1 | cut -d: -f1); head -n $((L-1)) $o/routed-best.loon > $h/b.loon; cat $s/hand.loon >> $h/b.loon; tail -n +$L $o/routed-best.loon >> $h/b.loon; perl -i $s/hand.sub.pl $h/b.loon; perl -i -ne 'BEGIN{open D,"<${SCRATCH:-$PWD}/dangle.del";%d=map{$_=>1}<D>} print unless $d{$_}' $h/b.loon
 cd $h
 if [ -s $s/hand.hops ]; then grep -vE "EcadTrace|EcadVia" b.loon > base.loon; VCAD_KICAD_FOOTPRINTS=$h $w/debug/examples/loon2vcad b.loon > pre.vcad 2>/dev/null; TORC_RESUME=1 TORC_NO_ROUTER=1 TORC_HOPS=$s/hand.hops VCAD_KICAD_FOOTPRINTS=$h $w/release/examples/torc_a25_route base.loon < pre.vcad > hop.loon 2> hop.txt; grep -E "^hop" hop.txt; cp hop.loon b.loon; fi
 VCAD_KICAD_FOOTPRINTS=$h $w/debug/examples/loon2vcad b.loon > a.vcad 2>/dev/null

@@ -48,4 +48,4 @@ every load step excites it. 48 V boards that drop their electrolytics need a dam
 
 ## Board work
 Remove C30, C31 and their THT lands; place eight 1210s and one SMD can; re-route the VM/GND
-corner; re-pour; DRC with parity; refresh BOM. The routing runs on mew.
+corner; re-pour; DRC with parity; refresh BOM. The routing runs on a remote build server.

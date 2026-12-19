@@ -69,7 +69,7 @@ shoves with the drive off or faulted, when the FET body diodes rectify back-EMF 
 - **Fusing/inrush:** owner per port (proposed: robot-computer board).
 - **Mill-Max:** receptacle pin range; press-fit vs solder-tail at CircuitHub.
 
-Renders, in /private/tmp/claude-501/s/045372448964/scratchpad/floor/:
+Renders (local scratch, not committed):
 flip.png, ports.png, bm.png, gan.png.
 
 ## Update 2026-12-17: flat ports, round board, aluminium body
