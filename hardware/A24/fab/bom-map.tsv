@@ -1,0 +1,57 @@
+# value	footprint	mpn	maker	note
+# Passives are generic specs (any maker); actives are exact part numbers.
+100R	*	generic 0603 100R 1% 0.1W	any	
+10k	*	generic 0603 10k 1% 0.1W	any	
+10k BOOT0 pull-down	*	generic 0603 10k 1% 0.1W	any	
+100k TERM_EN pull-down	*	generic 0603 100k 1% 0.1W	any	
+118k	*	generic 0603 118k 1% 0.1W	any	
+120R	*	generic 0603 120R 1% 0.1W	any	CAN termination
+120k	*	generic 0603 120k 1% 0.1W	any	
+22k1	*	generic 0603 22k1 1% 0.1W	any	
+430R	*	generic 0603 430R 1% 0.1W	any	
+4k7	*	generic 0603 4k7 1% 0.1W	any	
+5k1	*	generic 0603 5k1 1% 0.1W	any	USB CC pull-downs
+100k 0.1%	*	generic 0603 100k 0.1% 25ppm	any	OV divider top
+2k10 0.1%	*	generic 0603 2k10 0.1% 25ppm	any	OV divider bottom
+NTC10k	*	generic 0603 NTC 10k B3435 1%	any	
+100n	*	generic 0603 100n X7R 50V	any	
+100n 100V	*	generic 0805 100n X7R 100V	any	
+1u	*	generic 0603 1u X7R 25V	any	
+1u 10V	*	generic 0603 1u X7R 25V	any	25V part used for 10V slot
+1u 25V	*	generic 1u X7R 25V, case per footprint	any	
+1u 100V	*	generic 0805 1u X7R or X7S 100V	any	
+220n 25V	*	generic 0603 220n X7R 25V	any	
+2n2	*	generic 0603 2n2 C0G 50V	any	
+47n 100V	*	generic 0805 47n X7R 100V	any	
+100n 100V Cdvdt	*	generic 0603 100n X7R 100V	any	
+4u7	*	generic 0805 4u7 X7R 25V	any	
+10u 25V	*	generic 0805 10u X5R 25V	any	
+2u2 100V	*	generic 1210 2u2 X7R 100V	any	
+10u 100V TBD	*	GRM32EC72A106ME05L	Murata	X7S 100V; DC-bias derating not checked
+22u 100V	*	100YXM22MEFR8X11.5	Rubycon	8x11.5, 3.5 mm pitch; 230 mA ripple each: MLCCs carry ripple; 47u 100V only comes 16-20 mm tall
+10u 74438335100	*	74438335100	Wurth	
+2m CSSK0612FT2L00	*	CSSK0612FT2L00	Stackpole	
+AQY212GS	*	AQY212GS	Panasonic	
+BSC035N10NS5	*	BSC035N10NS5ATMA1	Infineon	
+DRV8353FS	*	DRV8353FSRTAR	TI	DRV8353SRTAR out of stock; pin table identical (SLVSFV1); F-only CSA and driver registers: check firmware
+LM74502DDFR	*	LM74502DDFR	TI	
+LMR51606YDBVR	*	LMR51606YDBVR	TI	
+MA730	*	MA730GQ-Z	MPS	MA732 out of stock; pin table identical (MA730 Rev 1.01); fixed filter
+MBR0540T1G	*	MBR0540T1G	onsemi	
+MBR0540T1G, LED supply ~4.3 V	*	MBR0540T1G	onsemi	
+MMSZ5264BT1G 60V	*	MMSZ5264BT1G	onsemi	
+Micro-Fit 43045-0612	*	43045-0612	Molex	vertical 2x3, stator leads, two pins per phase; mates 43025-0600 with 43030 crimps
+IN-PI15TAT5R5G5B	*	IN-PI15TAT5R5G5B	Inolux	SK6805-EC15 out of stock; same land and pins; VDD rec 4.5-5.5 V vs ~4.3 V rail
+SMAJ58A	*	SMAJ58A	Littelfuse	
+STM32G473CEU6	*	STM32G473CEU6	ST	G474 out of stock; pin-to-pin, no HRTIM (unused)
+TCAN3413	*	TCAN3413DR	TI	verify package suffix
+TLV75733PDBVR	*	TLV75733PDBVR	TI	TPS7A2033P out of stock in SOT-23-5; same pinout (DS table 4-1), VIN 1.45-5.5 V
+USB4105-GF-A	*	USB4105-GF-A	GCT	
+USBLC6-2SC6	*	USBLC6-2SC6	ST	
+Micro-Fit 43045-0600	*	43045-0600	Molex	right-angle 2x3, bus and CAN; 6.5 A per pin at 18 AWG (PS-43045); mates 43025-0600
+BOOT0	*	none	-	test pad, not placed
+GND	*	none	-	test pad, not placed
+NRST	*	none	-	test pad, not placed
+SWCLK	*	none	-	test pad, not placed
+SWDIO	*	none	-	test pad, not placed
+SWD V3	*	none	-	test pad, not placed

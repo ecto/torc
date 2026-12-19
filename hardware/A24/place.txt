@@ -1,0 +1,29 @@
+over rim      J1    by 0.82 mm (allowed: mating face or overhanging plug)
+over rim      J4    by -0.11 mm (allowed: mating face or overhanging plug)
+over rim      J5    by -0.11 mm (allowed: mating face or overhanging plug)
+over rim      J6    by 0.02 mm (allowed: mating face or overhanging plug)
+tight         0.17 mm  U2 to C2
+tight         0.18 mm  C33 to D8
+tight         0.24 mm  C39 to C30
+tight         0.26 mm  D3 to C30
+tight         0.27 mm  D4 to C32
+tight         0.27 mm  C2 to C6
+tight         0.28 mm  Q2 to R20
+tight         0.28 mm  Q4 to R21
+tight         0.28 mm  Q6 to R22
+tight         0.28 mm  C5 to U1
+tight         0.30 mm  R6 to R7
+tight         0.30 mm  R8 to C14
+tight         0.30 mm  R26 to U8
+tight         0.30 mm  R19 to U8
+tight         0.30 mm  R7 to R8
+tight         0.30 mm  R23 to R24
+tight         0.48 mm  U7 to rim
+tight         0.52 mm  C39 to rim
+tight         0.53 mm  Q8 to rim
+tight         0.55 mm  C38 to rim
+orc box       touches C30 leads by 2.70 mm (art not placed in this pass)
+orc box       touches C31 leads by 2.70 mm (art not placed in this pass)
+orc box       touches USB pegs by 0.80 mm (art not placed in this pass)
+orc box       touches USB pegs by 0.80 mm (art not placed in this pass)
+parts 89 (front 67, rear 22), failures 0

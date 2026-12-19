@@ -1,0 +1,2 @@
+98 parts; 80 nets; 1261 segments; 343 vias; 0 DRC issues with pours; split/absent: []; drill pairs under 0.5 mm: 0; signal segments on the In1 ground plane: 0
+known courtyard overlaps (none allowed since J1 moved to the rear): 0; other DRC issues: 0

@@ -1,0 +1,82 @@
+FET fit: kp 169 A/V2, vt0 3.73 V, Cgs 4.89 nF, Cgd 280 pF, Cds 1.54 nF, channel 0.94 mOhm of 3.0
+calibration, gate charge at 50 V 50 A: model Qgs 24.9 nC (sheet 22), Qgd 11.2 nC (sheet 14), plateau 4.52 V (sheet 4.5), Qg to 10 V 65.8 nC (sheet 70)
+calibration, 50 V 50 A resistive, 3 ohm: model td(on) 13 ns (sheet 22), tr 11 ns (sheet 13), td(off) 20 ns (sheet 47), tf 15 ns (sheet 15)
+gate loop inductance from geometry (no planes, so an upper estimate), nH:
+  leg A: A2.0 high 42 low 26; A2.1 high 26 low 24
+  leg B: A2.0 high 38 low 16; A2.1 high 16 low 13
+  leg C: A2.0 high 36 low 15; A2.1 high 12 low 10
+
+step check, 300/600 mA, 20 A: dt 20 ps, 10 ps, 5 ps
+  dt 20 ps: rise 12.92 ns, VDS hs peak 71.90 V, Miller ls 0.714 V, Eoff 11.39 uJ
+  dt 10 ps: rise 12.91 ns, VDS hs peak 71.86 V, Miller ls 0.716 V, Eoff 11.37 uJ
+  dt  5 ps: rise 12.91 ns, VDS hs peak 71.84 V, Miller ls 0.717 V, Eoff 11.36 uJ
+
+IDRIVE sweep, leg A, nominal inductances, 100 ns fixed dead time (rows with fall NaN did not finish turning off: see the candidate sets below)
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+   100/ 200  20 |  79.2   NaN |  0.48   NaN |  73.8  52.7 |  0.65  4.21 |  0.10 |  -2.77  -0.91 |  0.00 |  12.5   0.3 |   100 |  841.0  605.7 |   861
+   150/ 300  20 |  44.0   NaN |  0.87   NaN |  79.5  53.7 |  0.88  4.16 |  0.13 |  -3.38  -1.28 |  0.00 |  37.8   1.3 |   100 | 1035.0  739.6 |  1055
+   300/ 600  20 |  12.9  55.5 |  2.97  0.69 |  71.9  58.7 |  0.72  2.46 |  2.49 |  -3.79  -1.94 |  0.00 |  17.7  11.4 |    93 |  724.1  469.4 |   793
+   550/1100  20 |  14.7  35.9 |  2.61  1.07 |  73.3  85.6 |  1.41  1.05 |  2.44 |  -4.07  -2.91 |  0.00 |   8.7   3.5 |    60 |  719.7  421.9 |  1292
+  1000/2000  20 |  14.4  38.0 |  2.67  1.01 |  78.1  93.4 |  1.84  1.18 |  2.65 |  -4.32  -1.76 |  0.00 |   4.4   6.1 |    47 |  772.3  413.5 |  1554
+   100/ 200  60 |  45.8   NaN |  0.84   NaN | 111.8  57.4 |  1.02  4.53 |  0.21 |  -4.05  -0.91 |  0.00 |  12.5   5.0 |   100 | 2113.7 1068.9 |  2174
+   150/ 300  60 |  19.2   NaN |  2.00   NaN | 108.6  65.8 |  1.35  4.55 |  0.41 |  -4.48  -1.28 |  0.00 |  83.2  11.4 |   100 | 1997.4 1070.2 |  2057
+   300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  4.03 |  4.71 |  -4.74  -1.94 |  0.00 |  30.3  81.9 |   100 | 1345.8  801.5 |  1406
+   550/1100  60 |  27.5  48.5 |  1.39  0.79 |  93.3  91.6 |  1.94  2.12 |  8.03 |  -4.89  -2.91 |  0.00 |  11.5  70.0 |    71 | 1384.7  763.5 |  1567
+  1000/2000  60 |  26.9  32.8 |  1.43  1.17 |  94.6  91.7 |  1.85  1.99 |  6.94 |  -4.31  -1.76 |  0.00 |   6.6  52.1 |    59 | 1360.7  732.4 |  1596
+
+inductance bracket at 60 A, 300/600 mA: every layout inductance scaled together
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+x0.5  300/ 600  60 |  12.1  63.0 |  3.18  0.61 |  79.2  61.8 |  0.90  3.00 |  4.62 |  -3.80  -1.37 |  0.00 |  45.3  75.0 |    97 |  963.9  447.2 |  1066
+x1    300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  4.03 |  4.71 |  -4.74  -1.94 |  0.00 |  30.3  81.9 |   100 | 1345.8  801.5 |  1406
+x2    300/ 600  60 |  49.6  56.8 |  0.77  0.68 | 107.3  91.5 |  3.00  4.34 |  3.33 |  -5.20  -2.24 |  0.00 |  15.8 123.4 |   100 | 1960.6 1179.0 |  2021
+x4    300/ 600  60 |  90.5  63.6 |  0.42  0.60 | 123.8 101.8 |  4.13  4.45 |  2.30 |  -4.68  -2.37 |  4.67 |   8.7 120.8 |   100 | 2516.3 1340.7 |  2576
+
+commutation loop alone at 60 A, 300/600 mA (nH): the term the model is most sensitive to
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+  5   300/ 600  60 |  29.3  53.2 |  1.31  0.72 |  79.7  67.7 |  1.38  3.99 |  5.43 |  -5.51  -1.94 |  0.00 |  39.7  80.4 |   100 | 1566.5  597.2 |  1631
+ 10   300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  4.03 |  4.71 |  -4.74  -1.94 |  0.00 |  30.3  81.9 |   100 | 1345.8  801.5 |  1406
+ 20   300/ 600  60 |  25.5  71.7 |  1.51  0.54 | 107.1  92.4 |  1.90  4.21 |  2.86 |  -3.79  -1.94 |  0.00 |  18.3  82.5 |   100 | 1171.5  791.7 |  1232
+ 40   300/ 600  60 |  11.2  62.5 |  3.43  0.61 | 148.1  93.3 |  2.50  4.37 |  2.18 |  -3.41  -1.94 |  0.00 |  10.6  93.5 |   100 | 1101.9  489.4 |  1162
+
+A2.0 against A2.1, leg A gate loops only, 60 A, 300/600 mA
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+A2.0  300/ 600  60 |  32.7  68.4 |  1.18  0.56 |  73.5  65.6 |  1.00  4.33 |  2.68 |  -3.94  -2.16 |  0.00 |  47.5 103.3 |   100 |  671.7  251.3 |   824
+A2.1  300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  4.03 |  4.71 |  -4.74  -1.94 |  0.00 |  30.3  81.9 |   100 | 1345.8  801.5 |  1406
+
+dead time at 60 A, 300/600 mA
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+ 50   300/ 600  60 |  28.1   NaN |  1.37   NaN | 100.8  84.6 |  1.70  4.60 |  0.89 |  -4.56  -1.94 |  0.00 |  30.3   0.8 |    50 | 1736.9 1101.1 |  1797
+100   300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  4.03 |  4.71 |  -4.74  -1.94 |  0.00 |  30.3  81.9 |   100 | 1345.8  801.5 |  1406
+200   300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  1.58 |  7.64 |  -3.69  -1.94 |  0.00 |  30.3  83.1 |   103 | 1050.0  655.7 |  1414
+
+commutation loop from placement (C20, Q1, Q2, R20 and back): 7 nH if the return is the plane beneath, 21 nH if it is not; 10 nH is the nominal used above
+
+20 A, 300/600 mA, 200 ns dead time, commutation loop alone (nH)
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+  5   300/ 600  20 |  33.9  74.2 |  1.13  0.52 |  68.2  60.3 |  1.03  0.55 |  3.20 |  -3.02  -1.94 |  0.00 |  19.8  11.7 |    93 |  574.3  295.2 |  1007
+ 10   300/ 600  20 |  12.9  55.5 |  2.97  0.69 |  71.9  58.7 |  0.72  0.83 |  3.12 |  -2.80  -1.94 |  0.00 |  17.7  11.4 |    93 |  545.5  379.9 |   793
+ 20   300/ 600  20 |  11.3  75.2 |  3.40  0.51 |  77.0  78.3 |  1.65  1.33 |  3.00 |  -2.15  -1.94 |  0.00 |  14.1  13.3 |    95 |  466.9  372.9 |   622
+ 40   300/ 600  20 |  11.2  52.9 |  3.42  0.73 |  74.2  93.5 |  2.37  1.45 |  2.16 |  -1.87  -1.94 |  0.00 |   9.1   8.9 |    88 |  253.8  220.3 |   645
+
+20 A, 300/600 mA, 200 ns dead time, every layout inductance scaled together
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+x0.5  300/ 600  20 |  27.6  14.9 |  1.39  2.58 |  66.8  58.4 |  1.05  0.53 |  1.92 |  -3.21  -1.37 |  0.00 |  21.3  12.7 |    91 |  329.4  153.1 |   621
+x2    300/ 600  20 |  24.0  74.6 |  1.60  0.51 |  77.7  83.9 |  1.51  1.22 |  4.65 |  -3.83  -2.24 |  0.00 |  12.7   9.1 |    97 |  806.9  617.9 |  1283
+x4    300/ 600  20 |  40.6  73.3 |  0.95  0.52 | 100.6  93.6 |  3.01  2.53 |  9.12 |  -3.37  -2.37 |  0.00 |   7.4  23.8 |   112 | 1557.3 1228.5 |  1781
+
+candidate register sets, turn-off allowed to finish (dead time ns, loop nH in the tag)
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+200/10  300/ 600  20 |  12.9  55.5 |  2.97  0.69 |  71.9  58.7 |  0.72  0.83 |  3.12 |  -2.80  -1.94 |  0.00 |  17.7  11.4 |    93 |  545.5  379.9 |   793
+200/20  300/ 600  20 |  11.3  75.2 |  3.40  0.51 |  77.0  78.3 |  1.65  1.33 |  3.00 |  -2.15  -1.94 |  0.00 |  14.1  13.3 |    95 |  466.9  372.9 |   622
+200/10  300/ 600  60 |  28.1  64.3 |  1.37  0.60 |  89.0  84.6 |  1.70  1.58 |  7.64 |  -3.69  -1.94 |  0.00 |  30.3  83.1 |   103 | 1050.0  655.7 |  1414
+200/20  300/ 600  60 |  25.5  71.7 |  1.51  0.54 | 104.1  92.4 |  1.90  2.46 |  6.57 |  -4.79  -1.94 |  0.00 |  18.3  92.4 |   110 |  876.4  705.6 |  1174
+400/10  150/ 300  20 |  44.0  34.0 |  0.87  1.13 |  66.4  53.7 |  0.88  0.44 |  3.32 |  -1.91  -1.28 |  0.00 |  37.8  31.0 |   158 |  311.4  227.8 |   604
+400/20  150/ 300  20 |  17.2 120.5 |  2.23  0.32 |  72.8  64.7 |  1.04  0.90 |  2.99 |  -2.47  -1.28 |  0.00 |  32.6  35.2 |   164 |  317.4  263.0 |   498
+400/10  150/ 300  60 |  19.2 101.1 |  2.00  0.38 |  81.5  65.8 |  1.35  0.87 |  7.38 |  -2.79  -1.28 |  0.00 |  83.2 166.0 |   171 |  574.3  442.8 |  1162
+400/20  150/ 300  60 |  11.6  94.1 |  3.32  0.41 |  92.3  73.5 |  1.65  1.74 |  5.77 |  -3.20  -1.28 |  0.00 |  61.6 190.7 |   182 |  611.3  515.7 |   936
+600/10  100/ 200  20 |  79.2  46.3 |  0.48  0.83 |  63.6  52.7 |  0.65  0.25 |  3.13 |  -1.65  -0.91 |  0.00 |  12.5  49.2 |   196 |  172.0  125.9 |   509
+600/20  100/ 200  20 |  56.3 156.2 |  0.68  0.25 |  67.9  58.2 |  0.81  0.57 |  2.49 |  -1.63  -0.91 |  0.00 |   8.7  51.3 |   203 |  202.0  164.9 |   401
+600/10  100/ 200  60 |  45.8 135.0 |  0.84  0.28 |  73.9  57.4 |  1.02  0.45 |  5.94 |  -2.06  -0.91 |  0.00 |  12.5 218.0 |   209 |  296.5  227.2 |   909
+600/20  100/ 200  60 |  13.6 129.0 |  2.81  0.30 |  83.4  67.1 |  1.29  1.07 |  4.78 |  -2.17  -0.91 |  0.00 |   8.7 253.2 |   223 |  385.8  319.6 |   756
+
+limits used: SHx slew 2 V/ns recommended maximum; VDS 100 V; VGS(th) minimum 2.2 V; GLx -1 V continuous, -5 V for 200 ns; GHx to SHx -5 V continuous, -10 V for 200 ns; amplifier common mode +/-150 mV.

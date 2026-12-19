@@ -1,0 +1,7 @@
+(footprint "A23_XT30_22PB_M" (version 20240108) (generator "vcad") (layer "F.Cu")
+  (pad "1" thru_hole circle (at -2.5 0) (size 3.2 3.2) (drill 1.8) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole circle (at 2.5 0) (size 3.2 3.2) (drill 1.8) (layers "*.Cu" "*.Mask"))
+  (pad "3" thru_hole circle (at 6.35 -1) (size 1.4 1.4) (drill 0.9) (layers "*.Cu" "*.Mask"))
+  (pad "4" thru_hole circle (at 6.35 1) (size 1.4 1.4) (drill 0.9) (layers "*.Cu" "*.Mask"))
+  (fp_rect (start -6 -2.6) (end 9.5 2.6) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)

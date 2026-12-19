@@ -1,0 +1,3 @@
+(footprint "A24_PH_button" (version 20240108) (generator "vcad") (layer "F.Cu")
+  (fp_rect (start -1.5 -2) (end 1.5 2) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)

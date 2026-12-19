@@ -1,0 +1,19 @@
+VBUS48 copper by layer, mm2: [132.0, 47.0, 374.0, 58.0]
+GND copper by layer, mm2: [161.0, 364.0, 55.0, 74.0]
+leg A commutation loop: In1 ground covers 30% of the 6.5 x 15.4 mm box around C20, Q1, Q2, R20; shunt ground to C20 ground 5.04 mOhm; 100% of the return crossing mid-box runs on In1 inside the box; other nets on In1 in the box: []
+leg B commutation loop: In1 ground covers 19% of the 6.5 x 15.5 mm box around C21, Q3, Q4, R21; shunt ground to C21 ground 4.75 mOhm; 100% of the return crossing mid-box runs on In1 inside the box; other nets on In1 in the box: []
+leg C commutation loop: In1 ground covers 29% of the 6.5 x 15.4 mm box around C22, Q5, Q6, R22; shunt ground to C22 ground 5.24 mOhm; 100% of the return crossing mid-box runs on In1 inside the box; other nets on In1 in the box: []
+VBUS48 raster: copper not reachable from J4 by layer, mm2: [0.0, 0.0, 0.0, 0.0]
+GND raster: copper not reachable from J4 by layer, mm2: [0.0, 0.0, 0.0, 0.0]
+J4 to Q1 drain 14.88 mOhm; R20 ground back to J4 12.19 mOhm; VDRAIN tap sits 0.43 mOhm above the drain (9 mV at 20 A, 26 at 60 A); field at the encoder 9.5 uT/A in plane (bus alone 0.4, return alone 9.7)
+J4 to Q3 drain 13.23 mOhm; R21 ground back to J4 9.68 mOhm; VDRAIN tap sits 0.44 mOhm above the drain (9 mV at 20 A, 27 at 60 A); field at the encoder 4.6 uT/A in plane (bus alone 0.4, return alone 4.8)
+J4 to Q5 drain 11.54 mOhm; R22 ground back to J4 7.35 mOhm; VDRAIN tap sits 0.43 mOhm above the drain (9 mV at 20 A, 26 at 60 A); field at the encoder 0.5 uT/A in plane (bus alone 0.3, return alone 0.8)
+J4+J5 to Q1 drain 6.67 mOhm; R20 ground back to J4+J5 4.97 mOhm; VDRAIN tap sits 3.82 mOhm above the drain (76 mV at 20 A, 229 at 60 A); field at the encoder 3.6 uT/A in plane (bus alone 0.4, return alone 3.7)
+J4+J5 to Q3 drain 6.80 mOhm; R21 ground back to J4+J5 5.09 mOhm; VDRAIN tap sits 4.28 mOhm above the drain (86 mV at 20 A, 257 at 60 A); field at the encoder 0.8 uT/A in plane (bus alone 0.4, return alone 1.2)
+J4+J5 to Q5 drain 6.69 mOhm; R22 ground back to J4+J5 4.83 mOhm; VDRAIN tap sits 4.50 mOhm above the drain (90 mV at 20 A, 270 at 60 A); field at the encoder 3.7 uT/A in plane (bus alone 0.4, return alone 3.8)
+worst supply plus return 27.07 mOhm: 10.8 W at 20 A, 97 W at 60 A in board copper. Worst encoder field 9.5 uT/A: 0.19 mT at 20 A, 0.57 mT at 60 A; against the MA732 datasheet minimum of 40 mT that is 0.27 and 0.82 degrees worst case.
+field, in on one leg and back through another (J4 feed): worst 9.6 uT/A from the pours. For scale, a phase lead leaving square to the board as a half-infinite wire gives 6.3 / 6.5 / 4.8 uT/A at the sensor from J1 / J2 / J3 (not in the solve; the three sum toward zero only as far as their distances match).
+largest via current at 20 A: 6.8 A on VBUS48, 9.0 A on GND
+  VBUS48 worst segment at (38.5, 6.1) between In1Cu and In2Cu: 0.83 mOhm of barrel, 38 mW at 20 A, 308 A/mm2 in the plating
+  GND worst segment at (28.9, 24.3) between FCu and In1Cu: 0.16 mOhm of barrel, 13 mW at 20 A, 410 A/mm2 in the plating
+largest barrel current 0.45 A per amp of load (9.0 A at 20 A); barrels above 2 A at 20 A in the worst solve: 6; peak sheet current 0.90 A/mm per amp (17.9 A/mm at 20 A)

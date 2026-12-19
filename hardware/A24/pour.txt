@@ -1,0 +1,30 @@
+stitching vias added (0.6 mm land, 0.3 mm drill, through): 2 on VBUS48 near the high-side drains, 0 on GND near the shunts and bridge capacitors
+A2.4: 1062 segments and 270 vias carried from the Loon source; 2 pours added; 272 vias now; 0 DRC issues; split/absent: []
+pour GND In1Cu: 101 rings, 1985 mm2 net of voids, of 2481 mm2 pour outline
+pour VM In2Cu: 36 rings, 1243 mm2 net of voids, of 2481 mm2 pour outline
+Generic 4L errors 0, warning classes 3: ["\"silk_over_pad\" x26", "\"acid_trap\" x79", "\"via_in_pad\" x102"]
+known courtyard overlaps: 0; other DRC issues: 0
+VM copper by layer, mm2: [146.0, 15.0, 1243.0, 20.0]
+GND copper by layer, mm2: [181.0, 1986.0, 61.0, 77.0]
+leg A commutation loop: In1 ground covers 88% of the 5.8 x 13.6 mm box around C20, Q1, Q2, R20; shunt ground to C20 ground 1.70 mOhm; 25% of the return crossing mid-box runs on In1 inside the box; other nets on In1 in the box: []
+leg B commutation loop: In1 ground covers 83% of the 5.9 x 13.6 mm box around C21, Q3, Q4, R21; shunt ground to C21 ground 1.67 mOhm; 21% of the return crossing mid-box runs on In1 inside the box; other nets on In1 in the box: []
+leg C commutation loop: In1 ground covers 88% of the 5.9 x 13.6 mm box around C22, Q5, Q6, R22; shunt ground to C22 ground 1.35 mOhm; 22% of the return crossing mid-box runs on In1 inside the box; other nets on In1 in the box: []
+chain current, field at the encoder in plane: 2.0 uT/A (positive alone 2.9, return alone 4.9): 0.03 mT at 15 A, 0.04 degrees against 40 mT
+chain through the board, J4 to J5: positive 6.67 mOhm, return 1.08 mOhm
+  8 A through: 53 mV positive, 9 mV return, 0.50 W in board copper
+  15 A through: 100 mV positive, 16 mV return, 1.74 W in board copper
+  30 A through: 200 mV positive, 32 mV return, 6.98 W in board copper
+VM raster: copper not reachable from its feed (Q8 for VM, J4 for GND) by layer, mm2: [0.0, 0.0, 2.3, 0.0]
+GND raster: copper not reachable from its feed (Q8 for VM, J4 for GND) by layer, mm2: [0.0, 1.6, 0.0, 0.0]
+Q8 drain to Q1 drain (return to J4) 0.13 mOhm; R20 ground back to J4 1.10 mOhm; VDRAIN tap sits 0.03 mOhm above the drain (1 mV at 20 A, 2 at 60 A); field at the encoder 4.9 uT/A in plane (bus alone 0.0, return alone 4.9)
+Q8 drain to Q3 drain (return to J4) 1.54 mOhm; R21 ground back to J4 1.08 mOhm; VDRAIN tap sits 0.55 mOhm above the drain (11 mV at 20 A, 33 at 60 A); field at the encoder 4.5 uT/A in plane (bus alone 0.5, return alone 4.0)
+Q8 drain to Q5 drain (return to J4) 2.75 mOhm; R22 ground back to J4 0.60 mOhm; VDRAIN tap sits 1.65 mOhm above the drain (33 mV at 20 A, 99 at 60 A); field at the encoder 1.4 uT/A in plane (bus alone 1.2, return alone 0.9)
+Q8 drain to Q1 drain (return to J4+J5) 0.13 mOhm; R20 ground back to J4+J5 0.54 mOhm; VDRAIN tap sits 0.03 mOhm above the drain (1 mV at 20 A, 2 at 60 A); field at the encoder 1.7 uT/A in plane (bus alone 0.0, return alone 1.7)
+Q8 drain to Q3 drain (return to J4+J5) 1.54 mOhm; R21 ground back to J4+J5 0.82 mOhm; VDRAIN tap sits 0.55 mOhm above the drain (11 mV at 20 A, 33 at 60 A); field at the encoder 2.1 uT/A in plane (bus alone 0.5, return alone 1.6)
+Q8 drain to Q5 drain (return to J4+J5) 2.75 mOhm; R22 ground back to J4+J5 0.52 mOhm; VDRAIN tap sits 1.65 mOhm above the drain (33 mV at 20 A, 99 at 60 A); field at the encoder 1.2 uT/A in plane (bus alone 1.2, return alone 1.9)
+worst supply plus return 3.35 mOhm: 1.3 W at 20 A, 12 W at 60 A in board copper. Worst encoder field 4.9 uT/A: 0.10 mT at 20 A, 0.30 mT at 60 A; against the MA732 datasheet minimum of 40 mT that is 0.14 and 0.42 degrees worst case.
+field, in on one leg and back through another (J4 feed): worst 6.1 uT/A from the pours. For scale, a phase lead leaving square to the board as a half-infinite wire gives 4.5 / 4.5 / 4.5 uT/A at the sensor from J1 pins 1 / 2 / 3 (not in the solve; the three sum toward zero only as far as their distances match).
+largest via current at 20 A: 3.2 A on VBUS48, 7.8 A on GND
+  VM worst segment at (23.7, 11.5) between In1Cu and In2Cu: 1.16 mOhm of barrel, 12 mW at 20 A, 206 A/mm2 in the plating
+  GND worst segment at (30.1, 25.7) between FCu and In1Cu: 0.18 mOhm of barrel, 11 mW at 20 A, 412 A/mm2 in the plating
+largest barrel current 0.39 A per amp of load (7.8 A at 20 A); barrels above 2 A at 20 A in the worst solve: 5; peak sheet current 0.65 A/mm per amp (12.9 A/mm at 20 A)

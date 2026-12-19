@@ -1,0 +1,28 @@
+carried (705, 131) of (776, 148); after pad collisions (683, 131)
+pruned spurs (28, 3), dangling (3, 0)
+pre-route fab finding: {"applicable":true,"limit":0.15,"locations":[{"label":"silk over Q5 pad 5 (0.088mm)","x":20.0,"y":8.819999999999999},{"label":"silk over Q5 pad 5 (0.088mm)","x":20.0,"y":8.819999999999999},{"label":"silk over Q1 pad 5 (0.148mm)","x":40.0,"y":8.819999999999999},{"label":"silk over Q1 pad 5 (0.148mm)","x":40.0,"y":8.819999999999999}],"measured":0.08839999999999901,"message":"4 silk stroke(s) within 0.150mm of a pad; worst 0.088mm","passed":false,"rule":"silk_over_pad","severity":"warning","units":"mm","violations":4}
+GND R13.2 (23.60, 53.30): via added
+GND R14.2 (38.00, 53.30): via added
+GND U5.2 (15.95, 43.00): via added
+GND C25.2 (14.62, 43.00): via added
+GND C26.2 (18.22, 40.70): via added
+GND J7.3 (48.73, 44.03): via added
+GND J7.5 (50.00, 44.03): via added
+GND J7.9 (52.54, 44.03): via added
+open before router (11): ["BUS5", "CAN_H", "CAN_L", "CC1", "CC2", "NRST", "OR5", "SWCLK", "SWDIO", "USB5", "V3"]
+open-ended segments removed: 4
+overshooting ends pulled onto their joint: 0
+post UnconnectedNet (43.66, 34.80) Unconnected net 'BUS5': pads split across 2 disjoint copper groups
+post UnconnectedNet (42.97, 36.97) Unconnected net 'CAN_H': pads split across 4 disjoint copper groups
+post UnconnectedNet (42.97, 37.62) Unconnected net 'CAN_L': pads split across 4 disjoint copper groups
+post UnconnectedNet (28.75, 52.31) Unconnected net 'CC1': pads split across 2 disjoint copper groups
+post UnconnectedNet (31.75, 52.31) Unconnected net 'CC2': pads split across 2 disjoint copper groups
+post UnconnectedNet (33.48, 40.10) Unconnected net 'NRST': pads split across 3 disjoint copper groups
+post UnconnectedNet (15.95, 42.05) Unconnected net 'OR5': pads split across 5 disjoint copper groups
+post UnconnectedNet (27.25, 43.83) Unconnected net 'SWCLK': pads split across 2 disjoint copper groups
+post UnconnectedNet (26.52, 43.10) Unconnected net 'SWDIO': pads split across 2 disjoint copper groups
+post UnconnectedNet (27.60, 52.31) Unconnected net 'USB5': pads split across 3 disjoint copper groups
+post UnconnectedNet (33.48, 43.10) Unconnected net 'V3': pads split across 5 disjoint copper groups
+still open: ["BUS5", "CAN_H", "CAN_L", "CC1", "CC2", "NRST", "OR5", "SWCLK", "SWDIO", "USB5", "V3"]
+fab-profile findings other than via-in-pad: 4
+681 segments, 139 vias, 11 DRC issues with pours

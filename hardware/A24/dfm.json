@@ -1,0 +1,399 @@
+{
+  "copper_layer_count": 4,
+  "copper_weight_oz": 1.0,
+  "error_count": 0,
+  "pack_version": "1",
+  "passed": true,
+  "profile": "generic_4layer",
+  "profile_name": "Generic 4-layer (mainstream multilayer)",
+  "rules": [
+    {
+      "applicable": true,
+      "limit": 0.127,
+      "locations": [],
+      "measured": 0.15,
+      "message": "narrowest trace 0.150mm ≥ 0.127mm (1oz)",
+      "passed": true,
+      "rule": "min_trace_width",
+      "severity": "error",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.127,
+      "locations": [],
+      "measured": 0.1499999999999972,
+      "message": "tightest spacing 0.150mm ≥ 0.127mm (1oz)",
+      "passed": true,
+      "rule": "min_clearance",
+      "severity": "error",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.2,
+      "locations": [],
+      "measured": 0.25,
+      "message": "smallest drill 0.250mm ≥ 0.200mm",
+      "passed": true,
+      "rule": "min_drill",
+      "severity": "error",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.13,
+      "locations": [],
+      "measured": 0.15,
+      "message": "narrowest ring 0.150mm ≥ 0.130mm",
+      "passed": true,
+      "rule": "min_annular_ring",
+      "severity": "error",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.25,
+      "locations": [],
+      "measured": 0.5011176267810085,
+      "message": "nearest copper 0.501mm ≥ 0.250mm from edge",
+      "passed": true,
+      "rule": "copper_to_edge",
+      "severity": "error",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.5,
+      "locations": [],
+      "measured": 0.5,
+      "message": "closest holes 0.500mm ≥ 0.500mm apart",
+      "passed": true,
+      "rule": "hole_to_hole",
+      "severity": "error",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.1,
+      "locations": [],
+      "measured": 0.17499999999999857,
+      "message": "thinnest mask web 0.175mm ≥ 0.100mm",
+      "passed": true,
+      "rule": "soldermask_dam",
+      "severity": "warning",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.13,
+      "locations": [],
+      "measured": 0.17499999999999857,
+      "message": "thinnest mask web 0.175mm ≥ 0.130mm",
+      "passed": true,
+      "rule": "soldermask_sliver",
+      "severity": "warning",
+      "units": "mm",
+      "violations": 0
+    },
+    {
+      "applicable": true,
+      "limit": 0.15,
+      "locations": [
+        {
+          "label": "silk over D2 pad 1 (0.140mm)",
+          "x": 14.379999999999999,
+          "y": 40.0
+        },
+        {
+          "label": "silk over D3 pad 1 (0.140mm)",
+          "x": 14.379999999999999,
+          "y": 45.2
+        },
+        {
+          "label": "silk over D7 pad 1 (0.140mm)",
+          "x": 12.68,
+          "y": 47.6
+        },
+        {
+          "label": "silk over D8 pad 1 (0.140mm)",
+          "x": 55.08,
+          "y": 22.5
+        },
+        {
+          "label": "silk over D5 pad 3 (0.145mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.135mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.125mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.116mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.107mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.100mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.093mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.087mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.083mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.085mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 3 (0.108mm)",
+          "x": 28.85,
+          "y": 48.25
+        },
+        {
+          "label": "silk over D5 pad 4 (0.108mm)",
+          "x": 31.15,
+          "y": 48.25
+        }
+      ],
+      "measured": 0.08345116220070847,
+      "message": "26 silk stroke(s) within 0.150mm of a pad; worst 0.083mm",
+      "passed": false,
+      "rule": "silk_over_pad",
+      "severity": "warning",
+      "units": "mm",
+      "violations": 26
+    },
+    {
+      "applicable": true,
+      "limit": 90.0,
+      "locations": [
+        {
+          "label": "trace junction 45.0°",
+          "x": 32.9,
+          "y": 34.3
+        },
+        {
+          "label": "trace junction 45.0°",
+          "x": 18.220711,
+          "y": 41.820711
+        },
+        {
+          "label": "trace junction 67.4°",
+          "x": 33.1,
+          "y": 14.52
+        },
+        {
+          "label": "trace junction 86.3°",
+          "x": 33.1,
+          "y": 14.52
+        },
+        {
+          "label": "trace junction 9.5°",
+          "x": 44.334289,
+          "y": 16.770711
+        },
+        {
+          "label": "trace junction 67.4°",
+          "x": 33.7,
+          "y": 50.065
+        },
+        {
+          "label": "trace junction 41.3°",
+          "x": 33.7,
+          "y": 50.065
+        },
+        {
+          "label": "trace junction 0.0°",
+          "x": 39.13,
+          "y": 40.425
+        },
+        {
+          "label": "trace junction 0.0°",
+          "x": 39.13,
+          "y": 40.425
+        },
+        {
+          "label": "trace junction 80.5°",
+          "x": 12.05,
+          "y": 40.0
+        },
+        {
+          "label": "trace junction 78.7°",
+          "x": 48.8,
+          "y": 45.5
+        },
+        {
+          "label": "trace junction 72.4°",
+          "x": 16.8,
+          "y": 53.7
+        },
+        {
+          "label": "trace junction 63.4°",
+          "x": 30.35,
+          "y": 32.75
+        },
+        {
+          "label": "trace junction 0.0°",
+          "x": 37.93,
+          "y": 39.825
+        },
+        {
+          "label": "trace junction 77.0°",
+          "x": 26.6,
+          "y": 39.55
+        },
+        {
+          "label": "trace junction 29.8°",
+          "x": 41.905,
+          "y": 22.6
+        }
+      ],
+      "measured": 0.0,
+      "message": "79 acute copper angle(s) below 90.0°; sharpest 0.0°",
+      "passed": false,
+      "rule": "acid_trap",
+      "severity": "warning",
+      "units": "deg",
+      "violations": 79
+    },
+    {
+      "applicable": true,
+      "limit": 0.0,
+      "locations": [
+        {
+          "label": "via in Q2 pad 5",
+          "x": 38.2,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 39.4,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 40.6,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 41.8,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 38.2,
+          "y": 19.9
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 39.4,
+          "y": 19.9
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 40.6,
+          "y": 19.9
+        },
+        {
+          "label": "via in Q2 pad 5",
+          "x": 41.8,
+          "y": 19.9
+        },
+        {
+          "label": "via in Q4 pad 4",
+          "x": 31.905,
+          "y": 22.6
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 28.2,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 29.4,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 30.6,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 31.8,
+          "y": 18.3
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 28.2,
+          "y": 19.9
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 29.4,
+          "y": 19.9
+        },
+        {
+          "label": "via in Q4 pad 5",
+          "x": 30.6,
+          "y": 19.9
+        }
+      ],
+      "measured": 102.0,
+      "message": "102 via(s) land inside an SMD pad (requires filled/capped via service)",
+      "passed": false,
+      "rule": "via_in_pad",
+      "severity": "warning",
+      "units": "count",
+      "violations": 102
+    },
+    {
+      "applicable": true,
+      "limit": 4.0,
+      "locations": [],
+      "measured": 4.0,
+      "message": "4-layer board within 4-layer max",
+      "passed": true,
+      "rule": "max_copper_layers",
+      "severity": "error",
+      "units": "layers",
+      "violations": 0
+    }
+  ],
+  "warning_count": 3
+}

@@ -1,0 +1,29 @@
+"torc Si A2.0 / BRIDGE RETURN STUDY / NO FAB": 690 segments, 150 vias
+leg  loop       gate mm via | return mm via shared-wide | mean max mm  area mm2  same-layer
+A    high      27.48   3 |     27.30   3        5.48 | 2.78  5.14      76.5        36%
+A    low       23.99   2 |     20.59   2        2.81 | 1.09  3.79      26.2        88%
+A    sense     19.07   2 |     25.55   3       15.36 | 1.25  2.73      23.8         5%   SP on SA, SN on GND
+B    high      23.72   2 |     22.57   2        5.94 | 3.53  6.73      83.8        35%
+B    low       17.02   2 |     13.55   2        2.81 | 0.71  3.76      12.0        17%
+B    sense     12.02   2 |     12.03   2        1.53 | 2.71  4.40      32.6        86%   SP on SB, SN on GND
+C    high      17.23   2 |     24.39   2        5.48 | 4.43  7.33      76.3        59%
+C    low       12.99   3 |     12.39   2        2.81 | 1.11  3.80      14.4        52%
+C    sense     10.86   2 |      3.57   0        0.00 | 2.05  4.07      22.2        41%   SP on SC, SN on GND
+six gate loops: 243.2 mm of gate plus return, 289 mm2 plan area between them
+VM pin to C4.1: 6.07 mm routed to C4.1, 2 vias, narrowest whole segment 0.15 mm
+VM pin to C32.1: 46.66 mm routed to C32.1, 4 vias, narrowest whole segment 0.15 mm
+C4.2 to driver GND: 22.48 mm routed to U2.41, 4 vias, narrowest whole segment 0.15 mm
+C32.2 to driver GND: 27.49 mm routed to U2.25, 2 vias, narrowest whole segment 0.15 mm
+VDRAIN pin to a high FET drain: 34.82 mm routed to Q5.5, 4 vias, narrowest whole segment 0.15 mm
+VCP pin to C3: 3.06 mm routed to C3.1, 0 vias, pad to pad
+C3 supply side to VM pin: 6.65 mm routed to U2.3, 2 vias, narrowest whole segment 0.15 mm
+C3 supply side to VDRAIN pin: 6.15 mm routed to U2.4, 2 vias, narrowest whole segment 0.15 mm
+VM pin to VDRAIN pin through copper: 0.56 mm routed to U2.4, 0 vias, narrowest whole segment 0.15 mm
+CPH pin to C2: 5.57 mm routed to C2.2, 0 vias, narrowest whole segment 0.15 mm
+CPL pin to C2: 3.10 mm routed to C2.1, 0 vias, narrowest whole segment 0.15 mm
+DVDD pin to C6: 9.00 mm routed to C6.1, 3 vias, narrowest whole segment 0.15 mm
+VGLS pin to C5: 2.36 mm routed to C5.1, 0 vias, narrowest whole segment 0.15 mm
+VM pin to bus bulk: 36.32 mm routed to C30.1, 3 vias, 61.8 mOhm of trace
+VDS reference error Q1: 31.9 mm of bus trunk between the VDRAIN tap and the drain, 6.28 mOhm; 126 mV at 20 A, 377 mV at 60 A, against 70 and 210 mV across 3.5 mOhm
+VDS reference error Q3: 23.1 mm of bus trunk between the VDRAIN tap and the drain, 4.56 mOhm; 91 mV at 20 A, 274 mV at 60 A, against 70 and 210 mV across 3.5 mOhm
+VDS reference error Q5: 13.3 mm of bus trunk between the VDRAIN tap and the drain, 2.63 mOhm; 53 mV at 20 A, 158 mV at 60 A, against 70 and 210 mV across 3.5 mOhm

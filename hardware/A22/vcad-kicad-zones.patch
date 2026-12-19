@@ -1,0 +1,342 @@
+From 016383a5e68e303d51efcde120289254b1fb1fda Mon Sep 17 00:00:00 2001
+From: Cam Pedersen <cam@campedersen.com>
+Date: Wed, 16 Dec 2026 08:38:38 -0500
+Subject: [PATCH 1/2] fix(ecad): export and import zone holes in KiCad boards
+
+The writer dropped Zone::holes and the reader kept only the first
+polygon. KiCad stores each hole as a further polygon in the zone.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ crates/vcad-ecad-symbols/src/kicad_pcb.rs   | 15 ++++++++----
+ crates/vcad-ecad-symbols/src/kicad_write.rs | 27 +++++++++++++++++++++
+ 2 files changed, 37 insertions(+), 5 deletions(-)
+
+diff --git a/crates/vcad-ecad-symbols/src/kicad_pcb.rs b/crates/vcad-ecad-symbols/src/kicad_pcb.rs
+index 75c6c40..12563a0 100644
+--- a/crates/vcad-ecad-symbols/src/kicad_pcb.rs
++++ b/crates/vcad-ecad-symbols/src/kicad_pcb.rs
+@@ -1437,14 +1437,15 @@ fn parse_zone_on(node: &SExpr<'_>, ctx: &Ctx<'_>) -> Option<Zone> {
+     let layer = PcbLayer::FCu; // placeholder; parse_zone stamps each real layer
+     let clearance_val = child_f64(node, "min_thickness").unwrap_or(0.2);
+ 
+-    // Parse polygon outline
+-    let mut outline = Vec::new();
+-    if let Some(poly) = node.find("polygon") {
++    // The first polygon is the outline; KiCad writes each hole as a further polygon.
++    let mut rings: Vec<Vec<Vec2>> = Vec::new();
++    for poly in node.find_all("polygon") {
++        let mut ring = Vec::new();
+         if let Some(pts) = poly.find("pts") {
+             for xy in pts.find_all("xy") {
+                 if let Some(c) = xy.children() {
+                     if c.len() >= 3 {
+-                        outline.push(Vec2::new(
++                        ring.push(Vec2::new(
+                             c[1].as_f64().unwrap_or(0.0),
+                             c[2].as_f64().unwrap_or(0.0),
+                         ));
+@@ -1452,7 +1453,11 @@ fn parse_zone_on(node: &SExpr<'_>, ctx: &Ctx<'_>) -> Option<Zone> {
+                 }
+             }
+         }
++        rings.push(ring);
+     }
++    let mut rings = rings.into_iter();
++    let outline = rings.next().unwrap_or_default();
++    let holes: Vec<Vec<Vec2>> = rings.filter(|r| r.len() >= 3).collect();
+ 
+     if outline.is_empty() {
+         return None;
+@@ -1460,7 +1465,7 @@ fn parse_zone_on(node: &SExpr<'_>, ctx: &Ctx<'_>) -> Option<Zone> {
+ 
+     Some(Zone {
+         outline,
+-        holes: vec![],
++        holes,
+         net,
+         layer,
+         clearance: clearance_val,
+diff --git a/crates/vcad-ecad-symbols/src/kicad_write.rs b/crates/vcad-ecad-symbols/src/kicad_write.rs
+index d9e6d9b..73c79cb 100644
+--- a/crates/vcad-ecad-symbols/src/kicad_write.rs
++++ b/crates/vcad-ecad-symbols/src/kicad_write.rs
+@@ -1295,6 +1295,12 @@ fn write_zone(e: &mut Emitter, z: &Zone, nets: &NetTable) {
+     e.line(2, "(polygon");
+     write_pts(e, 3, &z.outline);
+     e.line(2, ")");
++    // KiCad reads the first polygon as the outline and every later one as a hole in it.
++    for hole in z.holes.iter().filter(|h| h.len() >= 3) {
++        e.line(2, "(polygon");
++        write_pts(e, 3, hole);
++        e.line(2, ")");
++    }
+     e.line(1, ")");
+ }
+ 
+@@ -3210,6 +3216,27 @@ mod tests {
+         assert_eq!(kicad_via_diameter_issues(&pcb), vec![(0, 0.2)]);
+     }
+ 
++    #[test]
++    fn zone_holes_round_trip_as_extra_polygons() {
++        let mut pcb = sample_pcb();
++        let plain = write_kicad_pcb(&pcb);
++        let hole = vec![
++            Vec2::new(40.0, 30.0),
++            Vec2::new(60.0, 30.0),
++            Vec2::new(60.0, 50.0),
++            Vec2::new(40.0, 50.0),
++        ];
++        pcb.zones[0].holes = vec![hole.clone(), vec![Vec2::new(1.0, 1.0)]];
++        let text = write_kicad_pcb(&pcb);
++        // One outline, one hole; the degenerate ring is not written.
++        assert_eq!(plain.matches("(polygon").count(), 1);
++        assert_eq!(text.matches("(polygon").count(), 2);
++        let reparsed = crate::parse_kicad_pcb(&text).expect("reparse");
++        assert_eq!(reparsed.zones.len(), 1);
++        assert_eq!(reparsed.zones[0].outline, pcb.zones[0].outline);
++        assert_eq!(reparsed.zones[0].holes, vec![hole]);
++    }
++
+     #[test]
+     fn pcb_round_trips_through_kicad() {
+         let pcb = sample_pcb();
+-- 
+2.54.0 (Apple Git-157)
+
+
+From b46c7c5cdb4006746245ffc4244a4609f6caeb84 Mon Sep 17 00:00:00 2001
+From: Cam Pedersen <cam@campedersen.com>
+Date: Wed, 16 Dec 2026 09:02:07 -0500
+Subject: [PATCH 2/2] feat(ecad): write poured zone copper into KiCad boards
+
+kicad-cli does not refill zones, so a headless DRC saw vcad pours as
+unfilled. write_kicad_pcb_with_fills stores each zone's fill as
+hole-free polygons, bridging voids to their outline.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ Cargo.lock                                  |   4 +-
+ crates/vcad-ecad-symbols/src/kicad_write.rs | 160 ++++++++++++++++++++
+ crates/vcad-ecad-symbols/src/lib.rs         |   4 +-
+ 3 files changed, 164 insertions(+), 4 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index aee7bae..edbbd27 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -6767,7 +6767,7 @@ dependencies = [
+  "bytemuck",
+  "js-sys",
+  "kosm-render",
+- "naga 30.0.1",
++ "naga 30.0.2",
+  "pollster",
+  "rayon",
+  "smallvec",
+@@ -7589,7 +7589,7 @@ version = "0.11.0"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+- "syn 3,0.10",
++ "syn 3.0.10",
+ ]
+ 
+ [[package]]
+diff --git a/crates/vcad-ecad-symbols/src/kicad_write.rs b/crates/vcad-ecad-symbols/src/kicad_write.rs
+index 73c79cb..e2cdb59 100644
+--- a/crates/vcad-ecad-symbols/src/kicad_write.rs
++++ b/crates/vcad-ecad-symbols/src/kicad_write.rs
+@@ -247,6 +247,130 @@ pub fn write_kicad_pcb_for_project(pcb: &Pcb) -> String {
+     write_kicad_pcb_impl(pcb, None, true)
+ }
+ 
++/// Serialize a [`Pcb`] with each zone's poured copper stored in the file.
++///
++/// `fills[i]` holds the filled rings of `pcb.zones[i]` as
++/// `vcad_ecad_pcb::copper_pour::fill_zones` returns them: copper outlines one
++/// way round, voids the other. KiCad stores a fill as hole-free polygons, so
++/// each void is joined to its outline by a zero-width bridge. With the fill in
++/// the file a headless `kicad-cli pcb drc` checks the real pour; without it
++/// KiCad sees an unfilled zone, since the CLI does not refill.
++pub fn write_kicad_pcb_with_fills(pcb: &Pcb, fills: &[Vec<Vec<Vec2>>]) -> String {
++    add_zone_fills(&write_kicad_pcb_impl(pcb, None, false), pcb, fills)
++}
++
++/// Add stored fills to a board this writer produced for `pcb`, whichever entry
++/// point wrote it (so a project-linked board can carry its fills too).
++pub fn add_zone_fills(text: &str, pcb: &Pcb, fills: &[Vec<Vec<Vec2>>]) -> String {
++    assert_eq!(fills.len(), pcb.zones.len(), "one fill per zone");
++    // Zones are written in order; add each fill before its zone closes.
++    let mut out = String::with_capacity(text.len());
++    let mut rest = text;
++    for (zone, rings) in pcb.zones.iter().zip(fills) {
++        let start = rest.find("\t(zone\n").expect("zone block");
++        let end = start + rest[start..].find("\n\t)\n").expect("zone end") + 1;
++        out.push_str(&rest[..end]);
++        for island in fracture_fill(rings) {
++            out.push_str("\t\t(filled_polygon\n");
++            out.push_str(&format!("\t\t\t(layer {})\n", q(layer_name(zone.layer))));
++            out.push_str("\t\t\t(pts\n");
++            for v in &island {
++                out.push_str(&format!("\t\t\t\t(xy {} {})\n", num(v.x), num(v.y)));
++            }
++            out.push_str("\t\t\t)\n\t\t)\n");
++        }
++        rest = &rest[end..];
++    }
++    out.push_str(rest);
++    out
++}
++
++fn ring_area(r: &[Vec2]) -> f64 {
++    r.iter().zip(r.iter().cycle().skip(1)).map(|(a, b)| a.x * b.y - a.y * b.x).sum::<f64>() / 2.0
++}
++
++fn ring_contains(r: &[Vec2], p: Vec2) -> bool {
++    let mut inside = false;
++    for (a, b) in r.iter().zip(r.iter().cycle().skip(1)) {
++        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
++            inside = !inside;
++        }
++    }
++    inside
++}
++
++/// Turn outline-and-void rings into hole-free polygons, one per copper island.
++/// Each void is bridged from its rightmost vertex to a vertex of the island
++/// visible along +x (the hole-elimination step of ear clipping).
++pub fn fracture_fill(rings: &[Vec<Vec2>]) -> Vec<Vec<Vec2>> {
++    let rings: Vec<&Vec<Vec2>> = rings.iter().filter(|r| r.len() >= 3).collect();
++    let Some(sign) = rings
++        .iter()
++        .map(|r| ring_area(r))
++        .max_by(|a, b| a.abs().total_cmp(&b.abs()))
++        .map(f64::signum)
++    else {
++        return Vec::new();
++    };
++    let (outers, holes): (Vec<_>, Vec<_>) = rings.into_iter().partition(|r| ring_area(r) * sign > 0.0);
++    let mut islands: Vec<(Vec<Vec2>, Vec<&Vec<Vec2>>)> = outers.iter().map(|o| ((*o).clone(), Vec::new())).collect();
++    for h in holes {
++        // The smallest outline that contains the void owns it.
++        let owner = outers
++            .iter()
++            .enumerate()
++            .filter(|(_, o)| ring_contains(o, h[0]))
++            .min_by(|a, b| ring_area(a.1).abs().total_cmp(&ring_area(b.1).abs()))
++            .map(|(i, _)| i);
++        if let Some(i) = owner {
++            islands[i].1.push(h);
++        }
++    }
++    let max_x = |r: &[Vec2]| r.iter().map(|v| v.x).fold(f64::MIN, f64::max);
++    islands
++        .into_iter()
++        .map(|(mut poly, mut holes)| {
++            holes.sort_by(|a, b| max_x(b).total_cmp(&max_x(a)));
++            for h in holes {
++                let m = (0..h.len()).max_by(|&a, &b| h[a].x.total_cmp(&h[b].x)).unwrap();
++                let hm = h[m];
++                // Nearest crossing of the ray from the void's rightmost vertex toward +x.
++                let mut best: Option<(f64, usize)> = None;
++                for i in 0..poly.len() {
++                    let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
++                    if (a.y > hm.y) != (b.y > hm.y) || (a.y == hm.y && b.y == hm.y) {
++                        let x = if a.y == b.y { a.x.max(b.x) } else { a.x + (hm.y - a.y) * (b.x - a.x) / (b.y - a.y) };
++                        if x >= hm.x && best.map_or(true, |(bx, _)| x < bx) {
++                            best = Some((x, if a.x > b.x { i } else { (i + 1) % poly.len() }));
++                        }
++                    }
++                }
++                let Some((ix, mut p)) = best else { continue };
++                // A vertex inside the triangle (void vertex, crossing, edge end) hides that
++                // end; take the one closest in angle to the ray instead.
++                let pp = poly[p];
++                let tri = [hm, Vec2::new(ix, hm.y), pp];
++                let mut tan = f64::MAX;
++                for (i, v) in poly.iter().enumerate() {
++                    if v.x >= hm.x && v.x <= pp.x.max(ix) && (v.x != pp.x || v.y != pp.y) && ring_contains(&tri, *v) {
++                        let t = (v.y - hm.y).abs() / (v.x - hm.x).max(1e-12);
++                        if t < tan {
++                            tan = t;
++                            p = i;
++                        }
++                    }
++                }
++                let mut joined = Vec::with_capacity(poly.len() + h.len() + 2);
++                joined.extend_from_slice(&poly[..=p]);
++                joined.extend(h[m..].iter().chain(h[..=m].iter()).copied());
++                joined.extend_from_slice(&poly[p..]);
++                poly = joined;
++            }
++            poly
++        })
++        .collect()
++}
++
+ fn write_kicad_pcb_impl(pcb: &Pcb, links: Option<&SchematicLinks>, with_project: bool) -> String {
+     let mut e = Emitter::new();
+     let nets = NetTable::build(pcb);
+@@ -3216,6 +3340,42 @@ mod tests {
+         assert_eq!(kicad_via_diameter_issues(&pcb), vec![(0, 0.2)]);
+     }
+ 
++    #[test]
++    fn zone_fill_is_written_as_hole_free_polygons() {
++        let sq = |x: f64, y: f64, s: f64, ccw: bool| {
++            let mut r = vec![Vec2::new(x, y), Vec2::new(x + s, y), Vec2::new(x + s, y + s), Vec2::new(x, y + s)];
++            if !ccw {
++                r.reverse();
++            }
++            r
++        };
++        // One island with two voids, and a second island.
++        let rings = vec![sq(0.0, 0.0, 10.0, true), sq(2.0, 2.0, 2.0, false), sq(6.0, 5.0, 2.0, false), sq(20.0, 0.0, 4.0, true)];
++        let islands = fracture_fill(&rings);
++        assert_eq!(islands.len(), 2);
++        // Each bridge repeats two vertices; the area is copper only.
++        assert_eq!(islands[0].len(), 4 + 2 * (4 + 2));
++        assert!((ring_area(&islands[0]) - (100.0 - 4.0 - 4.0)).abs() < 1e-9);
++        assert!((ring_area(&islands[1]) - 16.0).abs() < 1e-9);
++
++        let pcb = sample_pcb();
++        let plain = write_kicad_pcb(&pcb);
++        let text = write_kicad_pcb_with_fills(&pcb, &[rings]);
++        assert!(!plain.contains("(filled_polygon"));
++        assert_eq!(text.matches("(filled_polygon").count(), 2);
++        // Nothing else changes, and the board still reads back.
++        let stripped: String = {
++            let mut s = text.clone();
++            while let Some(a) = s.find("\t\t(filled_polygon\n") {
++                let b = a + s[a..].find("\n\t\t)\n").unwrap() + 5;
++                s.replace_range(a..b, "");
++            }
++            s
++        };
++        assert_eq!(stripped, plain);
++        assert_eq!(crate::parse_kicad_pcb(&text).expect("reparse").zones.len(), 1);
++    }
++
+     #[test]
+     fn zone_holes_round_trip_as_extra_polygons() {
+         let mut pcb = sample_pcb();
+diff --git a/crates/vcad-ecad-symbols/src/lib.rs b/crates/vcad-ecad-symbols/src/lib.rs
+index b35d737..fa23476 100644
+--- a/crates/vcad-ecad-symbols/src/lib.rs
++++ b/crates/vcad-ecad-symbols/src/lib.rs
+@@ -56,8 +56,8 @@ pub fn flatten_schematic(sheet: &vcad_ir::ecad::SchematicSheet) -> vcad_ir::ecad
+ }
+ pub use kicad_sym::{parse_symbol_lib, Symbol, SymbolGraphic, SymbolLib, SymbolPin};
+ pub use kicad_write::{
+-    write_kicad_pcb, write_kicad_pcb_for_project, write_kicad_pro_for_board, write_kicad_project,
+-    write_kicad_sch,
++    write_kicad_pcb, write_kicad_pcb_for_project, write_kicad_pcb_with_fills,
++    write_kicad_pro_for_board, write_kicad_project, write_kicad_sch,
+ };
+ 
+ /// A key-value property from a KiCad library element.
+-- 
+2.54.0 (Apple Git-157)
+
