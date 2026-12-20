@@ -123,8 +123,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     // Legend ink: orange on black by default (linear RGB). TORC_SILK=white for stock white.
-    let ink = if std::env::var("TORC_SILK").as_deref() == Ok("white") { [0.93, 0.93, 0.9] } else { [1.0, 0.22, 0.012] };
-    add(flip(&sp, &si, 0.), pbr(ink, 0., 0.8));
+    let ink_pbr = match std::env::var("TORC_SILK").as_deref() { Ok("white") => pbr([0.93, 0.93, 0.9], 0., 0.8), Ok("gold") => gold.clone(), _ => pbr([1.0, 0.22, 0.012], 0., 0.8) };
+    add(flip(&sp, &si, 0.), ink_pbr);
 
     // Connector blocks. Heights: XT30(2+2)PB-M and USB4105 from their drawings; FTSH shroud nominal.
     let (yel, steel, blk) = (pbr([0.93, 0.62, 0.04], 0., 0.5), pbr([0.72, 0.73, 0.75], 1., 0.28), pbr([0.02, 0.02, 0.022], 0., 0.5));
@@ -166,15 +166,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         match f.reference.as_str() {
             "J4" | "J5" => {
-                let s = if f.reference == "J4" { 1. } else { -1. };
-                add(block(x + s * 1.75, y, 15.5, 5.2, top, top + 10.5), yel.clone());
-                for dx in [-2.5, 2.5] {
-                    add(block(x + dx, y, 1.6, 1.6, top + 10.5, top + 10.6), gold.clone());
-                    add(block(x + dx, y, 1.6, 1.6, -top - 2.0, -top), gold.clone());
-                }
-                for dy in [-1.0, 1.0] {
-                    add(block(x + s * 6.35, y + dy, 0.6, 0.6, top + 10.5, top + 10.6), gold.clone());
-                    add(block(x + s * 6.35, y + dy, 0.6, 0.6, -top - 2.0, -top), gold.clone());
+                let s = if f.reference == "J4" { -1. } else { 1. };
+                let (zb0, zb1, zt0, zt1) = if f.front { (top, top + 11.3, -top - 2.0, -top) } else { (-top - 11.3, -top, top, top + 1.8) };
+                if f.footprint_name.contains("A25_XT30PW") {
+                    add(block(x + s * 0.6, y + s * 1.75, 5.2, 15.5, zb0, zb1), blk.clone());
+                    for dy in [-2.5, 2.5] {
+                        add(block(x, y + dy, 1.6, 1.6, zt0, zt1), gold.clone());
+                    }
+                    for dx in [1.23, 3.23] {
+                        add(block(x + s * dx, y + s * 6.35, 0.6, 0.6, zt0, zt1), gold.clone());
+                    }
+                } else {
+                    add(block(x - s * 1.75, y, 15.5, 5.2, zb0, zb1), yel.clone());
                 }
             }
             "J6" => {
@@ -197,18 +200,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (eye, target, up, fov) = match view {
         "top" => (Point3::new(30., 29.9, 150.), c, Vec3::new(0., 1., 0.), 26.),
         "rear" => (Point3::new(30., 29.9, -150.), c, Vec3::new(0., 1., 0.), 26.),
+        "rear-hero" => (Point3::new(-4., -46., -84.), Point3::new(30., 28., -1.), Vec3::new(0., 0., -1.), 30.),
         _ => (Point3::new(64., -46., 84.), Point3::new(30., 28., 1.), Vec3::new(0., 0., 1.), 30.),
     };
     let mut camera = Camera::look_at(eye, target, up, fov);
-    if view != "hero" {
+    if view != "hero" && view != "rear-hero" {
         camera.ortho_half_height = Some(32.5);
     }
-    if view == "hero" {
+    if view == "hero" || view == "rear-hero" {
         camera.focus_dist = (target - eye).norm();
         camera.aperture = 0.35;
     }
     let mut lights = pathtrace::studio_rig(c, 34.);
-    if view == "rear" {
+    if view == "rear" || view == "rear-hero" {
         // The rig lights from above; mirror it through the board plane for the rear.
         for l in &mut lights {
             let z = |v: Vec3| Vec3::new(v.x, v.y, -v.z);
@@ -220,7 +224,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lights,
         env: Environment::default(),
         sun: None,
-        ground: (view != "rear").then(|| Ground { z: -12., material: pbr([0.16, 0.165, 0.17], 0., 0.55), shadow_catcher: false }),
+        ground: (view != "rear" && view != "rear-hero").then(|| Ground { z: -12., material: pbr([0.16, 0.165, 0.17], 0., 0.55), shadow_catcher: false }),
         splats: None,
     };
     let film = pathtrace::render(&scene, &camera, w, h, &PathTraceOptions { spp, max_depth: 8, denoise: true, show_background: true, ..Default::default() });

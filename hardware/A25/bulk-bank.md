@@ -55,3 +55,10 @@ Built in `bank/` (`bank-remote.sh` runs the route, pour and DRC): eight 1210 bul
 (53.50, 29.25) on the back to clear U1. DRC: 0 errors, 0 unconnected, 67 silk_over_copper warnings
 (ART1/ART2). `bank/vcad-patches/` holds the vcad example fixes this needed (pour rotation, via sites
 near no-net pads).
+
+## Update (2026-12-19, front-only bank + solid-state R-C damper)
+- Moved C44 (38.50, 7.50 F), C45 (13.25, 22.00 F), and C46 (18.75, 8.50 F) to the front so all eight 1210 bulk caps sit on the rana side and the rear behind Q1-Q6 stays clear for thermal coupling.
+- Added solid-state R-C damper R36 (1.0 ohm 0.5 W 0805 at 6.10, 41.00 F) in series with C30 on net `VM_DAMP` at the J4 XT30 entry.
+- Regenerated front/rear silkscreen art (`torc_a25_art`, code `AA55B3B`) against the updated board.
+- KiCad DRC: **0 violations, 0 unconnected pads, 0 footprint errors**.
+- Path-traced matte-black + gold renders (`torc_render` with `TORC_SILK=gold`) saved in `bank/render/`.
