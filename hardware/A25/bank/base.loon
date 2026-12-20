@@ -107,7 +107,7 @@
   [EcadOutlinePt 58.2561785 26.2800035]
   [EcadOutlinePt 58.4389793 28.1360108]
 
-  [EcadComponent "J1" "3x Mill-Max 0301-1-15-01-47-14-10-0" "Muni:A25_PHASE3" 0 0 0]
+  [EcadComponent "J1" "3x Dual-Use 2.2mm (16AWG / 2mm bullet)" "Muni:A25_PHASE3" 0 0 0]
   [EcadPlace "J1" 30 6 0]
   [EcadComponent "Q1" "BSC035N10NS5" "Muni:A1_TDSON8_merged_trial_Q1" 60 0 0]
   [EcadPlace "Q1" 40 13.3 0]
