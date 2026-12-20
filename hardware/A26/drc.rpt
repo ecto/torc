@@ -1,0 +1,12 @@
+** Drc report for torc.kicad_pcb **
+** Created on 2026-12-20T07:46:36+0000 **
+
+** Found 1 DRC violations **
+[copper_sliver]: Copper sliver (In2.Cu)
+    Local override; warning
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** End of Report **
