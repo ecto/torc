@@ -176,6 +176,9 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
     - A VM test pad for one calibration reading per board with a 0.1 % meter.
     - D6: one part with matching footprint and rotation.
     - Continuous current rating, then the final netlist commit.
+    - The battery-side divider (R37-R39, C48) stays: firmware compares it with VM before it raises ENABLE.
+16. **Low supply voltage, proposed by firmware, not built:** arm above 36 V, reduce motoring current from full at 36 V to zero at 33.5 V, fault at 33 V. That is at least 32.2 V real with a 2.4 % reading error, above the 26-31 V at which the input switches off (C). The robot's pack normally stops at 36 V, its hardware cut-off is 30.4 V, so 28 V under load is not a normal case. Today's code faults at 20 V.
+17. **Temperature reduction, proposed by firmware, not built:** from 80 C at the NTC, zero current at 90 C, fault at 93 C. The top follows from U1 (about 93 C next to it), not from the FETs. Arming gets its own limit. A joint at zero current sinks, so the reduced limit has to be reported over CAN.
 
 ## Firmware answers (2026-12-22, draft PR #10, `firmware/torc-a27/NOTES.md`)
 
