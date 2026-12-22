@@ -27,7 +27,7 @@ Tool: `cargo run --release --manifest-path hardware/tools/Cargo.toml --bin power
 ## Blockers
 
 1. **Battery input to Q7 (VBUS48).** The 2.4 mm trunks are on B.Cu and In2 only. Q7's drain pad joins them through one 0.15 mm F.Cu track (about 0.35 mm long outside the pad) and one 0.3 mm via, which carry the full input current. A26 has six 0.3 mm vias in that pad; A27 has none.
-2. **J4 feed.** Even with the Q7 neck fixed, J4 reaches Q7 only through a long 2.2 mm track around the board on 1 oz In2. As drawn, J4 dissipates 28.6 W at 34 A. A26 has a similar problem (8.9 mOhm, 13.5 W).
+2. **J4 feed.** Even with the Q7 neck fixed, J4 reaches Q7 only through a long 2.2 mm track around the board on 1 oz In2. As drawn, this path dissipates **28.6 W at 34 A with the copper at 100 C** (21.7 W at 20 C). An independent audit of the same board got 18.1 mOhm, 27.4 W at 100 C, with a 0.05 mm grid. A26 has a similar problem (8.9 mOhm, 13.5 W).
 3. **Brake path (VM to R30A-C, and R30A-C to Q9).** 0.15 mm tracks and single 0.2 mm vias throughout. Electrical loss is tiny at 0.82 A total, but they are the only link. A26 has the same fault.
 
 ## Assumptions and limits

@@ -116,6 +116,37 @@ Worst case used: all bridge FETs turn off at 60 A peak with the battery disconne
 - **Related fault, U7:** its SRC pin may not exceed VS. VS is clamped at 60 V by D8 while SRC follows the pack until the OV trip (up to 69.3 V). At 12S this does not arise in normal use; it does if the bus rises with the input FETs on. A 12S OV trip near 56-58 V reduces the exposure.
 - **14S:** not supported. With 0.1 % dividers and VREFINT correction the worst-case bus reading is still about +/-1.2 V at 60 V (dividers 0.58 %, VREFINT temperature drift 0.62 %, calibration and ageing ~0.15 %, ADC errors ~0.65 % *assumed*, since ST gives no guaranteed maximum at our conditions). A full 14S pack (58.8 V) and the 60.60 V minimum OV trip are 1.8 V apart; two-sided error needs 2.4 V.
 
+#### Every part on the bus against the clamp voltage
+
+The TVS datasheets guarantee a maximum clamp only at 25 C: **82.4 V at 60.7 A**. Neither supplier states a hot maximum or a temperature coefficient, so 88 V is not guaranteed. A 0.1 %/C allowance (typical for this class) gives 90.6 V with the TVS at 125 C; that is the number to design to. The battery side (VBUS48) follows VM only while Q7/Q8 are on. U7 opens them within 1 us of its OV trip, so with the present divider VBUS48 and PSRC reach about 71 V, not 88 V.
+
+| Part | Net | Abs max | Sees | Result with option C |
+|---|---|---|---|---|
+| Q1-Q6, Q8, Q9 | VM / BRK_D | 100 V | 90.6 V | OK, 9 V left |
+| Bus caps C20-C22, C4, C31, C32, C38, C41-C46, C30; pump cap C2 | VM | 100 V rated | 90.6 V | OK |
+| U2 VDRAIN, SHx | VM / phases | 102 V | 90.6 V | OK |
+| U2 VM | VM | 80 V | <= 62 V behind the follower | OK (fails without it) |
+| U6 VIN, EN, SW | VM | 70 V | <= 62 V behind the follower | OK (fails without it) |
+| R6, R7 bus divider | VM | 100 V each | 43 V each | OK |
+| R30A-C, R36 | VM | pulse-rated | 1.3 A total | OK for <= 0.5 s |
+| U1 PA4 (BUS_MON) | VM / 25 | 4.0 V | 3.62 V | OK, see below |
+| Q7 | VBUS48 | 100 V | ~71 V | OK |
+| R37, R38 battery divider; U1 PA2 (VBAT_MON) | VBUS48 | 100 V each; 4.0 V | 34 V each; 2.8 V | OK |
+| **R28 OV divider** | VBUS48 | **75 V working** | ~70 V now, 86 V if VBUS48 followed the clamp | marginal: use a 100 V part |
+| **U7 VS, EN** | PVS | **65 V** | D8 57-63 V plus its rise at ~13 mA | marginal |
+| **U7 SRC** | PSRC | **must not exceed VS** | up to ~71 V while VS is held near 60 V | **FAIL, today and with option C** |
+| C33 | PVS | 100 V | <= 65 V | OK |
+
+- **MCU pins:** PA2 and PA4 are TT_a pins. ST rates them to 4.0 V absolute and states that positive injection does not occur below that, so no current is injected. 4.0 V corresponds to a 100 V bus. The *operating* limit is VDD + 0.3 V (3.53 V at minimum V3, an 88 V bus), so a hot clamp event can exceed it briefly without reaching the absolute maximum. The ADC reads full scale above about 81-83 V.
+- **U7 fix to go with option C:** its OV trip spans 60.6-69.3 V, above the voltage where D8 clamps VS. Change D8 to a 62 V 2 % Zener (60.8 V min) and R29 to 2.29 k (trip 51.9 / 55.8 / 59.7 V), so U7 trips before D8 conducts; bus overshoot in 1 us is about 1.3 V, so this only just closes. No extra area. **Cost:** the lowest trip is 1.5 V above a full 12S pack, so regen into a full battery can open the input. A 62 V 2 % part has not been found in stock yet.
+- **Not covered by any option:** the battery input itself has no clamp (D4 is behind Q7/Q8). Hot-plugging 50.4 V through cable inductance can ring to about 100 V on Q7, R28 and U7's supply. This needs a measurement or a clamp at the connector.
+
+#### Energy, repetition and fit
+
+- **Pulse power:** at 100 C the TVS keeps about 70 % of its rating (Liown fig. 2). For a 100 us pulse that is about 7 kW, against 60 A x 90 V = 5.4 kW.
+- **Repeated events:** heat limits the average to about 0.87 W (75 C/W, 85 C board, 150 C junction). At the assumed 0.27 J that is about 3 events per second. The pulse rating itself is for 0.01 % duty, about 1 per second for a 100 us pulse. Design rule: **at most 1 per second, and latch off after repeated faults.** A host clearing faults in a loop must be rate-limited in firmware. Scale by the real motor's energy.
+- **Fit (land and body check only, not routed):** the SMC part does not fit in D4's present place. It fits at about (14, 15) turned 90 degrees, only if C32 moves to about (14, 9). The follower, Zeners, R and C fit beside U2 and U6. U2 and U6 are about 20 mm apart, so the 60 V rail between them still has to be routed.
+
 Earlier list of options, for reference (which can be combined):
 
 1. **Raise the weak parts :** a 100 V buck in place of U6, and feed U2 VM from a filtered/clamped or regulated supply (VDRAIN stays on the bus). This is the only option that removes the U6 problem at the source. Footprint change.
@@ -132,7 +163,7 @@ Q9 (FH1510GS) specifies on-resistance only at VGS 10 V (10 mOhm max) and 4.5 V (
 - **Gate voltage, worst case:** BUS5 >= 4.91 V (Vfb 0.788 V, 1 % divider), U9 drops <= 0.1 V at the R32 load: **>= 4.81 V**, over -40 to 125 C. BUS5 max is 5.24 V (U9 limit 5.5 V).
 - **Input, worst case:** U9 needs 2.0 V. PB6 gives at least 2.8 V with V3 at its 3.23 V minimum.
 - **On-state:** 13 mOhm max at 25 C, about 26 mOhm hot (x2 assumed). At 1.18 A (82.4 V clamp, resistors 5 % low): 31 mV, 0.04 W.
-- **Off by default:** R40 holds U9's input low while the MCU is in reset; R32 holds the gate low while BUS5 is off.
+- **Off by default:** with the MCU in reset or V3 missing, R40 holds U9's input at <= 0.1 V (1 uA maximum leakage; limit 0.8 V) and U9 holds the gate low. While BUS5 is absent or rising, TI does not specify U9's output below 4.5 V; its input and enable are both low, so it can only pull low or float, and **R32 (100 k, at the gate itself) holds Q9 off**. VM rises at about 0.6 V/ms through Q7/Q8, which couples only about 6 mV onto the gate.
 - **Firmware:** R31 is now 330 Ohm, so edges take about 1 us. Keep brake PWM at or below about 5 kHz (about 0.2 W switching loss at 5 kHz).
 
 ### Production programming: BOOT0 option bytes (required)

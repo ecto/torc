@@ -499,7 +499,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     for (r, donor, value, n1, n2, x, y) in [
         ("C49", "C14", "100n 50V", "BUS5", "GND", 47.6, 39.8),
-        ("R40", "R32", "100k", "BRK_O", "GND", 43.4, 41.8),
+        ("R40", "R32", "100k", "BRK_O", "GND", 51.0, 44.6),
         ("C47", "C14", "100n 50V", "V3", "GND", 36.65, 44.6),
         ("R37", "R7", "120k 0.1%", "VBUS48", "VBAT_MID", 42.4, 36.3),
         ("R38", "R7", "120k 0.1%", "VBAT_MID", "VBAT_MON", 36.9, 39.1),
