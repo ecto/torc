@@ -1,0 +1,752 @@
+//! torc-a27 U1/U3 in-stock swap: STM32G431CBU6 (UFQFPN-48, 0 JLC stock) -> STM32G431CBT6
+//! (LQFP-48, C529355) and MA730GQ-Z (QFN-16, 0 stock) -> MT6835GT-STD-R (TSSOP-16, C2932578).
+//!
+//! Reads <in>/torc-a27.vcad, swaps both footprints in place (same centers; U3 stays on the
+//! motor axis at 30,30), remaps U1 pins for the LQFP-48 bond-out (PC4/PC6 don't exist on LQFP:
+//! ENC_CS -> PB1 pin 17, ENABLE -> PB11 pin 25), nudges any part whose pads now collide,
+//! rips only the copper the swap invalidates, re-routes the opened nets with the vcad router
+//! (planes present, In1.Cu plane-only, through vias only), and exports the KiCad project to <out>.
+//! Follow with clean_a27 + KiCad DRC until 0 violations.
+//! Usage: a27c_swap <in_dir> <out_dir>
+
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use vcad_ecad_pcb::drc::{check_drc, net_copper_islands, net_islands, DrcSeverity};
+use vcad_ecad_pcb::geometry::pad_world_position;
+use vcad_ecad_pcb::router::auto::{route_all_with_opts, RouteOptions};
+use vcad_ecad_symbols::{parse_kicad_pcb, write_kicad_project};
+use vcad_ir::ecad::{
+    CopperSource, Footprint, Net, Pad, PadShape, PadType, Pcb, PcbLayer::*, PinType, SchematicPin, SchematicSheet,
+    Keepout, Trace, Via, ViaType,
+};
+use vcad_ir::Vec2;
+
+const U1C: (f64, f64) = (30.0, 42.35);
+
+/// LQFP-48 (STM32G431CBT6, DS12589 Table 13 "LQFP48") pin -> net.
+fn u1_net(pin: u32) -> Option<&'static str> {
+    Some(match pin {
+        1 => "V3",        // VBAT
+        7 => "NRST",      // PG10-NRST
+        8 => "IA",        // PA0 ADC12_IN1
+        9 => "IB",        // PA1 ADC12_IN2
+        11 => "TEMP",     // PA3 ADC1_IN4
+        12 => "BUS_MON",  // PA4 ADC2_IN17
+        13 => "SCK",      // PA5 SPI1_SCK AF5
+        14 => "MISO",     // PA6 SPI1_MISO AF5
+        15 => "MOSI",     // PA7 SPI1_MOSI AF5
+        16 => "IC",       // PB0 ADC1_IN15
+        17 => "ENC_CS",   // PB1 GPIO (was PC4, absent on LQFP-48)
+        19 => "GND",      // VSSA
+        20 => "V3",       // VREF+
+        21 => "V3",       // VDDA
+        23 => "GND",      // VSS
+        24 => "V3",       // VDD
+        25 => "ENABLE",   // PB11 GPIO (was PC6, absent on LQFP-48)
+        26 => "nFAULT",   // PB12 EXTI
+        27 => "CL",       // PB13 TIM1_CH1N AF6
+        28 => "BL",       // PB14 TIM1_CH2N AF6
+        29 => "AL",       // PB15 TIM1_CH3N AF4
+        30 => "CH",       // PA8 TIM1_CH1 AF6
+        31 => "BH",       // PA9 TIM1_CH2 AF6
+        32 => "AH",       // PA10 TIM1_CH3 AF6
+        33 => "USB_DM",   // PA11 USB_DM
+        34 => "USB_DP",   // PA12 USB_DP
+        35 => "GND",      // VSS
+        36 => "V3",       // VDD
+        37 => "SWDIO",    // PA13
+        38 => "SWCLK",    // PA14
+        39 => "DRV_CS",   // PA15 GPIO
+        43 => "BRK_O",    // PB6 TIM4_CH1 AF2
+        44 => "LED",      // PB7
+        45 => "CAN_RX",   // PB8-BOOT0 FDCAN1_RX AF9
+        46 => "CAN_TX",   // PB9 FDCAN1_TX AF9
+        47 => "GND",      // VSS
+        48 => "V3",       // VDD
+        _ => return None,
+    })
+}
+
+/// MT6835GT TSSOP-16 pin -> net (datasheet v1.3 pin list). CAL_EN(4)/TEST(11)/TEST_EN(13)
+/// have internal 250k pull-downs; ABZ/UVW/PWM outputs unused.
+fn u3_net(pin: u32) -> Option<&'static str> {
+    Some(match pin {
+        5 => "MISO",
+        6 => "MOSI",
+        7 => "SCK",
+        8 => "ENC_CS",
+        9 => "V3",
+        12 => "GND",
+        _ => return None,
+    })
+}
+
+fn rect_pad(num: u32, x: f64, y: f64, w: f64, h: f64, net: Option<&str>) -> Pad {
+    Pad {
+        number: num.to_string(),
+        pad_type: PadType::SMD,
+        shape: PadShape::Rect { width: w, height: h },
+        position: Vec2::new(x, y),
+        rotation: 0.0,
+        drill: None,
+        net: net.map(str::to_string),
+        layers: vec![FCu, FMask, FPaste],
+    }
+}
+
+/// KiCad LQFP-48_7x7mm_P0.5mm lands (1.475 x 0.3 @ 4.1625), rotated 180 deg so pin 1 sits
+/// where the UFQFPN's pin 1 was (east side, +y end) and every peripheral keeps its side.
+fn lqfp48_pads() -> Vec<Pad> {
+    (1..=48u32)
+        .map(|n| {
+            let side = (n - 1) / 12;
+            let k = ((n - 1) % 12) as f64;
+            let t = -2.75 + 0.5 * k;
+            // KiCad library coords (pin 1 west/top, CCW), then rotate 180.
+            let (x, y, w, h) = match side {
+                0 => (-4.1625, t, 1.475, 0.3),
+                1 => (t, 4.1625, 0.3, 1.475),
+                2 => (4.1625, -t, 1.475, 0.3),
+                _ => (-t, -4.1625, 0.3, 1.475),
+            };
+            rect_pad(n, -x, -y, w, h, u1_net(n))
+        })
+        .collect()
+}
+
+/// TSSOP-16 4.4x5 0.65 mm, turned 90 deg: pins 1-8 along the south row (SPI faces U1), 9-16 north.
+/// Lands 0.4 x 1.07 at 2.30-3.37 mm from centre (MT6835 E/2 = 3.2, L 0.5-0.7: heel 0.3, toe 0.17), so
+/// the north row keeps 0.15 mm to R21's Kelvin pads and the existing SNB escape via, and U2's
+/// east-side signals can pass under the body.
+/// Sensor centre = package centre (MT6835 DS sec. 13: X 2.5/5.0, Y 2.2/4.4) = magnet axis.
+fn tssop16_pads() -> Vec<Pad> {
+    (1..=16u32)
+        .map(|n| {
+            let (x, y) = if n <= 8 {
+                (-2.275 + 0.65 * (n - 1) as f64, 2.835)
+            } else {
+                (2.275 - 0.65 * (n - 9) as f64, -2.835)
+            };
+            rect_pad(n, x, y, 0.4, 1.07, u3_net(n))
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Bx {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+}
+impl Bx {
+    fn grow(self, d: f64) -> Bx {
+        Bx { x0: self.x0 - d, y0: self.y0 - d, x1: self.x1 + d, y1: self.y1 + d }
+    }
+    fn hit(&self, o: &Bx) -> bool {
+        self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
+    }
+    fn dpt(&self, p: Vec2) -> f64 {
+        let dx = (self.x0 - p.x).max(0.0).max(p.x - self.x1);
+        let dy = (self.y0 - p.y).max(0.0).max(p.y - self.y1);
+        dx.hypot(dy)
+    }
+    fn contains(&self, p: Vec2) -> bool {
+        p.x >= self.x0 && p.x <= self.x1 && p.y >= self.y0 && p.y <= self.y1
+    }
+}
+
+fn pad_bx(fp: &Footprint, pad: &Pad) -> Bx {
+    let c = pad_world_position(fp, pad);
+    let (mut hw, mut hh) = match pad.shape {
+        PadShape::Rect { width, height }
+        | PadShape::RoundRect { width, height, .. }
+        | PadShape::Oval { width, height } => (width / 2.0, height / 2.0),
+        PadShape::Circle { diameter } => (diameter / 2.0, diameter / 2.0),
+        PadShape::Custom { .. } => (0.5, 0.5),
+    };
+    if ((fp.rotation + pad.rotation).rem_euclid(180.0) - 90.0).abs() < 1.0 {
+        std::mem::swap(&mut hw, &mut hh);
+    }
+    Bx { x0: c.x - hw, y0: c.y - hh, x1: c.x + hw, y1: c.y + hh }
+}
+
+fn on_fcu(p: &Pad) -> bool {
+    p.layers.contains(&FCu) || p.pad_type == PadType::THT
+}
+
+/// Distance from segment a-b to box (0 if crossing).
+fn dseg_box(a: Vec2, b: Vec2, bx: &Bx) -> f64 {
+    let n = (((b.x - a.x).hypot(b.y - a.y)) / 0.02).ceil().max(1.0) as usize;
+    (0..=n)
+        .map(|i| {
+            let t = i as f64 / n as f64;
+            bx.dpt(Vec2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)))
+        })
+        .fold(f64::MAX, f64::min)
+}
+
+fn is_art(fp: &Footprint) -> bool {
+    fp.properties.contains_key("art")
+}
+
+/// Remove FCu traces whose endpoint is free (not on a same-net pad, via, or other trace).
+fn prune_dangling(pcb: &mut Pcb, nets: &BTreeSet<String>) -> usize {
+    let mut removed = 0;
+    loop {
+        let pads: Vec<(String, Bx, bool)> = pcb
+            .footprints
+            .iter()
+            .filter(|f| !is_art(f))
+            .flat_map(|f| {
+                f.pads.iter().filter_map(move |p| {
+                    p.net.as_ref().map(|n| (n.clone(), pad_bx(f, p), p.pad_type == PadType::THT || p.pad_type == PadType::NPTH))
+                })
+            })
+            .collect();
+        let mut kill = BTreeSet::new();
+        for (i, t) in pcb.traces.iter().enumerate() {
+            for e in [t.start, t.end] {
+                if !nets.contains(&t.net) {
+                    continue;
+                }
+                let hw = t.width / 2.0;
+                let on_pad = pads.iter().any(|(n, b, tht)| n == &t.net && (*tht || t.layer == FCu) && b.dpt(e) < hw);
+                let on_via = pcb.vias.iter().any(|v| v.net == t.net && (v.position.x - e.x).hypot(v.position.y - e.y) < v.diameter / 2.0 + hw);
+                let on_tr = pcb.traces.iter().enumerate().any(|(j, o)| {
+                    j != i && o.net == t.net && o.layer == t.layer && {
+                        let d = {
+                            let (abx, aby) = (o.end.x - o.start.x, o.end.y - o.start.y);
+                            let l2 = abx * abx + aby * aby;
+                            let tt = if l2 < 1e-12 { 0.0 } else { (((e.x - o.start.x) * abx + (e.y - o.start.y) * aby) / l2).clamp(0.0, 1.0) };
+                            (e.x - (o.start.x + tt * abx)).hypot(e.y - (o.start.y + tt * aby))
+                        };
+                        d < o.width / 2.0 + hw
+                    }
+                });
+                if !(on_pad || on_via || on_tr) {
+                    kill.insert(i);
+                }
+            }
+        }
+        // Vias with no trace attached on any layer are dead stubs (plane-only stitches included:
+        // the swap only strands vias it orphaned, and the router re-stitches what it needs).
+        let mut vkill = BTreeSet::new();
+        for (j, v) in pcb.vias.iter().enumerate() {
+            if !nets.contains(&v.net) {
+                continue;
+            }
+            let touched = pcb.traces.iter().enumerate().any(|(i, t)| {
+                !kill.contains(&i)
+                    && t.net == v.net
+                    && [t.start, t.end].iter().any(|e| (v.position.x - e.x).hypot(v.position.y - e.y) < (v.diameter + t.width) / 2.0)
+            });
+            let in_pad = pads.iter().any(|(n, b, _)| n == &v.net && b.dpt(v.position) < 1e-9);
+            if !touched && !in_pad {
+                vkill.insert(j);
+            }
+        }
+        if kill.is_empty() && vkill.is_empty() {
+            return removed;
+        }
+        removed += kill.len() + vkill.len();
+        let mut i = 0;
+        pcb.traces.retain(|_| {
+            i += 1;
+            !kill.contains(&(i - 1))
+        });
+        let mut j = 0;
+        pcb.vias.retain(|_| {
+            j += 1;
+            !vkill.contains(&(j - 1))
+        });
+    }
+}
+
+fn hard_errors(pcb: &Pcb) -> Vec<String> {
+    check_drc(pcb)
+        .iter()
+        .filter(|v| {
+            v.severity == DrcSeverity::Error
+                && matches!(format!("{:?}", v.rule).as_str(), "Clearance" | "Short" | "HoleClearance" | "HoleToHole" | "EdgeClearance")
+        })
+        .map(|v| format!("{:?} @ ({:.2},{:.2}): {}", v.rule, v.position.x, v.position.y, v.message))
+        .collect()
+}
+
+fn via_in_pad(pcb: &Pcb) -> Vec<String> {
+    pcb.vias
+        .iter()
+        .filter(|v| {
+            pcb.footprints.iter().filter(|f| !is_art(f)).any(|f| {
+                f.pads.iter().any(|p| p.pad_type == PadType::SMD && pad_bx(f, p).dpt(v.position) < 1e-9 && !(f.reference == "U2" && p.number == "41"))
+            })
+        })
+        .map(|v| format!("{} ({:.2},{:.2})", v.net, v.position.x, v.position.y))
+        .collect()
+}
+
+/// Plane pads left without a path to their pour get an off-pad via + short stub (ring search
+/// outward from the pad; first site that keeps hard DRC unchanged).
+fn escape_planes(pcb: &mut Pcb, planes: &[&str]) {
+    let vd = pcb.rules.default_rules.via_diameter;
+    let vdr = pcb.rules.default_rules.via_drill;
+    for net in planes {
+        let islands = net_copper_islands(pcb, net);
+        for isl in islands.iter().filter(|i| i.pours == 0 && !i.pads.is_empty()) {
+            let p = isl.pads[0].position;
+            let base = hard_errors(pcb).len();
+            let mut done = false;
+            'ring: for r in 4..=30 {
+                let rad = r as f64 * 0.1;
+                for a in 0..24 {
+                    let ang = std::f64::consts::TAU * a as f64 / 24.0;
+                    let c = Vec2::new(p.x + rad * ang.cos(), p.y + rad * ang.sin());
+                    let in_pad = pcb
+                        .footprints
+                        .iter()
+                        .filter(|f| !is_art(f))
+                        .any(|f| f.pads.iter().any(|q| on_fcu(q) && pad_bx(f, q).dpt(c) < vd / 2.0 + 0.05));
+                    if in_pad {
+                        continue;
+                    }
+                    let mut t = pcb.clone();
+                    t.traces.push(Trace { net: net.to_string(), start: p, end: c, width: 0.25, layer: FCu, source: Some(CopperSource::Manual) });
+                    t.vias.push(Via {
+                        position: c,
+                        diameter: vd,
+                        drill: vdr,
+                        start_layer: FCu,
+                        end_layer: BCu,
+                        net: net.to_string(),
+                        via_type: Some(ViaType::Through),
+                        source: Some(CopperSource::Manual),
+                    });
+                    if hard_errors(&t).len() <= base {
+                        *pcb = t;
+                        done = true;
+                        break 'ring;
+                    }
+                }
+            }
+            let ip = &isl.pads[0];
+            eprintln!("  plane escape {net} {}.{} ({:.2},{:.2}): {}", ip.reference, ip.number, p.x, p.y, if done { "ok" } else { "FAILED" });
+        }
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    let in_dir = PathBuf::from(args.get(1).map(|s| s.as_str()).unwrap_or("hardware/A27"));
+    let out_dir = PathBuf::from(args.get(2).map(|s| s.as_str()).unwrap_or("/tmp/a27c-out"));
+    std::fs::create_dir_all(&out_dir)?;
+
+    let raw = std::fs::read_to_string(in_dir.join("torc-a27.vcad"))?;
+    let mut doc: Value = serde_json::from_str(&raw)?;
+    let mut pcb: Pcb = serde_json::from_value(doc["nodes"]["1"]["op"]["board"].take())?;
+    let mut sheet: SchematicSheet = serde_json::from_value(doc["schematic"].take())?;
+    let clr = pcb.rules.default_rules.clearance;
+
+    // 1. Swap footprints (centres unchanged), remembering old FCu pad boxes for rip-up.
+    let mut old_boxes: Vec<(String, Bx)> = vec![];
+    let mut changed: BTreeSet<String> = BTreeSet::new();
+    for fp in pcb.footprints.iter_mut() {
+        let (name, value, pads) = match fp.reference.as_str() {
+            "U1" => ("Muni:A27_LQFP48", "STM32G431CBT6", lqfp48_pads()),
+            "U3" => ("Muni:A27_TSSOP16", "MT6835GT-STD-R", tssop16_pads()),
+            _ => continue,
+        };
+        for p in fp.pads.iter().filter(|p| on_fcu(p)) {
+            old_boxes.push((p.net.clone().unwrap_or_default(), pad_bx(fp, p)));
+        }
+        fp.footprint_name = name.to_string();
+        fp.value = value.to_string();
+        fp.pads = pads;
+        fp.properties.remove("kicad_mod");
+        fp.properties.insert("footprint_id".to_string(), name.to_string());
+        changed.insert(fp.reference.clone());
+        let n = fp.pads.len();
+        let c = sheet.components.iter_mut().find(|c| c.reference == fp.reference).expect("sch comp");
+        c.value = value.to_string();
+        c.footprint_id = name.to_string();
+        let proto = c.pins[0].clone();
+        c.pins = (1..=n)
+            .map(|i| SchematicPin { number: i.to_string(), name: format!("P{i}"), pin_type: PinType::Passive, ..proto.clone() })
+            .collect();
+    }
+    assert_eq!(changed.len(), 2);
+    // Same-footprint value changes from the blind BOM review (U4 +-58V CAN, D6 VIH 0.5*VDD).
+    for (r, v) in [("U4", "TJA1051T/3/1J"), ("D6", "XL-1515RGBC-WS2812B")] {
+        pcb.footprints.iter_mut().find(|f| f.reference == r).unwrap().value = v.to_string();
+        sheet.components.iter_mut().find(|c| c.reference == r).unwrap().value = v.to_string();
+    }
+
+    // 2. Nudge any other part whose pads now sit within 0.25 mm of a swapped part's pads.
+    let margin = 0.2;
+    // Package bodies: LQFP-48 7x7, TSSOP-16 4.4 (x) x 5.0 (y). Nothing else may sit under them.
+    let bodies = [
+        Bx { x0: U1C.0 - 3.5, y0: U1C.1 - 3.5, x1: U1C.0 + 3.5, y1: U1C.1 + 3.5 },
+        Bx { x0: 30.0 - 2.5, y0: 30.0 - 2.2, x1: 30.0 + 2.5, y1: 30.0 + 2.2 },
+    ];
+    let fixed: Vec<Bx> = pcb
+        .footprints
+        .iter()
+        .filter(|f| changed.contains(&f.reference))
+        .flat_map(|f| f.pads.iter().map(move |p| pad_bx(f, p)))
+        .chain(bodies)
+        .collect();
+    let wide: Vec<(Vec2, Vec2, f64, String)> =
+        pcb.traces.iter().filter(|t| t.width >= 0.4 && t.layer == FCu).map(|t| (t.start, t.end, t.width, t.net.clone())).collect();
+    // Thin copper a nudge would cut (vias, FCu traces < 0.4): each hit costs 0.3 mm, so a part
+    // slides a little further rather than forcing a rip of an existing route.
+    let thin: Vec<(Vec2, Vec2, f64, String)> = pcb
+        .traces
+        .iter()
+        .filter(|t| t.layer == FCu && t.width < 0.4)
+        .map(|t| (t.start, t.end, t.width, t.net.clone()))
+        .chain(pcb.vias.iter().map(|v| (v.position, v.position, v.diameter, v.net.clone())))
+        .collect();
+    let mut moves: Vec<(String, Vec2, Vec2, f64, f64)> = vec![];
+    for k in 0..pcb.footprints.len() {
+        let fp = &pcb.footprints[k];
+        if is_art(fp) || changed.contains(&fp.reference) {
+            continue;
+        }
+        let collides = |f: &Footprint| f.pads.iter().any(|p| fixed.iter().any(|b| b.grow(margin).hit(&pad_bx(f, p))));
+        if !collides(fp) {
+            continue;
+        }
+        // Power-stage parts never move: their copper is the A2.6 hand-laid stage.
+        let r = fp.reference.as_str();
+        if ["R20", "R21", "R22", "U2", "J1", "J4", "J5", "J6"].contains(&r) || r.starts_with('Q') {
+            if fp.pads.iter().any(|p| fixed.iter().any(|b| b.grow(clr).hit(&pad_bx(fp, p)))) {
+                panic!("{r} is pinned but now violates clearance to U1/U3");
+            }
+            continue;
+        }
+        let others: Vec<Bx> = pcb
+            .footprints
+            .iter()
+            .enumerate()
+            .filter(|(i, f)| *i != k && !is_art(f))
+            .flat_map(|(_, f)| f.pads.iter().map(move |p| pad_bx(f, p)))
+            .chain(bodies)
+            .collect();
+        // Smallest move (90-deg turn costs 0.4 mm) that clears every other pad by `margin`.
+        let mut best: Option<(f64, Vec2, f64)> = None;
+        for drot in [0.0, 90.0] {
+            for r in 0..=160 {
+                let rad = r as f64 * 0.05;
+                let base_cost = rad + if drot > 0.0 { 0.4 } else { 0.0 };
+                if best.map_or(false, |b| base_cost >= b.0) {
+                    break;
+                }
+                for a in 0..32 {
+                    let ang = std::f64::consts::TAU * a as f64 / 32.0;
+                    let mut t = fp.clone();
+                    t.rotation = (fp.rotation + drot).rem_euclid(360.0);
+                    t.position = Vec2::new(fp.position.x + rad * ang.cos(), fp.position.y + rad * ang.sin());
+                    if t.pads.iter().all(|p| {
+                        let b0 = pad_bx(&t, p);
+                        let b = b0.grow(margin);
+                        !others.iter().any(|o| b.hit(o))
+                            && !wide.iter().any(|(a, z, w, n)| p.net.as_deref() != Some(n.as_str()) && dseg_box(*a, *z, &b0) < margin + w / 2.0)
+                    }) {
+                        let hits: usize = t
+                            .pads
+                            .iter()
+                            .filter(|p| on_fcu(p))
+                            .map(|p| {
+                                let b0 = pad_bx(&t, p);
+                                thin.iter().filter(|(a, z, w, n)| p.net.as_deref() != Some(n.as_str()) && dseg_box(*a, *z, &b0) < clr + w / 2.0).count()
+                            })
+                            .sum();
+                        let cost = base_cost + 0.3 * hits as f64;
+                        if best.map_or(true, |b| cost < b.0) {
+                            best = Some((cost, t.position, t.rotation));
+                        }
+                    }
+                    if r == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        let (_, np, nrot) = best.unwrap_or_else(|| panic!("no legal nudge for {}", fp.reference));
+        let fp = &mut pcb.footprints[k];
+        for p in fp.pads.iter().filter(|p| on_fcu(p)) {
+            old_boxes.push((p.net.clone().unwrap_or_default(), pad_bx(fp, p)));
+        }
+        moves.push((fp.reference.clone(), fp.position, np, fp.rotation, nrot));
+        fp.position = np;
+        fp.rotation = nrot;
+        changed.insert(fp.reference.clone());
+    }
+    for (r, a, b, ra, rb) in &moves {
+        eprintln!("nudged {r}: ({:.2},{:.2}) r{ra} -> ({:.2},{:.2}) r{rb}", a.x, a.y, b.x, b.y);
+    }
+
+    // 3. Rip copper the swap invalidated. U1/U3 signal nets go whole (every layer) so the
+    //    router gets clean corridors; power/plane nets (V3, GND) are only ripped locally.
+    let vip_before = via_in_pad(&pcb);
+    let full_rip: BTreeSet<String> = pcb
+        .footprints
+        .iter()
+        .filter(|f| f.reference == "U1" || f.reference == "U3")
+        .flat_map(|f| f.pads.iter().filter_map(|p| p.net.clone()))
+        .filter(|n| n != "GND" && n != "V3")
+        .collect();
+    pcb.traces.retain(|t| !full_rip.contains(&t.net));
+    pcb.vias.retain(|v| !full_rip.contains(&v.net));
+    eprintln!("full-net rip: {:?}", full_rip);
+    let new_pads: Vec<(Option<String>, Bx)> = pcb
+        .footprints
+        .iter()
+        .filter(|f| changed.contains(&f.reference))
+        .flat_map(|f| f.pads.iter().map(move |p| (p.net.clone(), pad_bx(f, p))))
+        .collect();
+    // Old U1 body (EP + its stitching): nothing belongs on FCu under the LQFP now. Under U3's body
+    // traces may pass between the pin rows, so only pad-clearance rules apply there.
+    let u1_body = Bx { x0: U1C.0 - 3.3, y0: U1C.1 - 3.3, x1: U1C.0 + 3.3, y1: U1C.1 + 3.3 };
+    let (t0, v0) = (pcb.traces.len(), pcb.vias.len());
+    let mut touched: BTreeSet<String> = BTreeSet::new();
+    let keep: Vec<bool> = pcb.traces.iter().map(|t| {
+        if t.layer == FCu {
+            if old_boxes.iter().any(|(_, b)| b.grow(0.01).contains(t.start) || b.grow(0.01).contains(t.end)) {
+                return false;
+            }
+            if dseg_box(t.start, t.end, &u1_body) < 1e-9 {
+                return false;
+            }
+            if new_pads.iter().any(|(n, b)| n.as_deref() != Some(t.net.as_str()) && dseg_box(t.start, t.end, b) < clr + t.width / 2.0) {
+                return false;
+            }
+        }
+        true
+    }).collect();
+    for (t, k) in pcb.traces.iter().zip(&keep) {
+        if !k {
+            if t.width >= 0.4 {
+                eprintln!("  rip wide {} w={} {:?} ({:.2},{:.2})->({:.2},{:.2})", t.net, t.width, t.layer, t.start.x, t.start.y, t.end.x, t.end.y);
+            }
+            touched.insert(t.net.clone());
+        }
+    }
+    let mut it = keep.iter();
+    pcb.traces.retain(|_| *it.next().unwrap());
+    let vkeep: Vec<bool> = pcb.vias.iter().map(|v| {
+        let r = v.diameter / 2.0;
+        !(u1_body.dpt(v.position) < 1e-9 || new_pads.iter().any(|(_, b)| b.dpt(v.position) < clr + r))
+    }).collect();
+    for (v, k) in pcb.vias.iter().zip(&vkeep) {
+        if !k {
+            touched.insert(v.net.clone());
+        }
+    }
+    let mut iv = vkeep.iter();
+    pcb.vias.retain(|_| *iv.next().unwrap());
+    eprintln!("nets touched by rip: {:?}", touched);
+    let pruned = prune_dangling(&mut pcb, &touched);
+    eprintln!(
+        "ripped {} traces + {} vias, pruned {} dangling -> traces={}, vias={}",
+        t0 - pcb.traces.len() - 0,
+        v0 - pcb.vias.len(),
+        pruned,
+        pcb.traces.len(),
+        pcb.vias.len()
+    );
+
+    // 4. Re-route every net that is now split (planes present; In1.Cu plane-only, through vias).
+    let names: Vec<String> = pcb.nets.iter().map(|n| n.name.clone()).collect();
+    let open_nets = |p: &Pcb| -> Vec<String> {
+        let isl = net_islands(p, &names);
+        let mut v: Vec<String> = names.iter().filter(|n| isl.get(*n).copied().unwrap_or(1) > 1).cloned().collect();
+        v.sort();
+        v
+    };
+    let pre_hard = hard_errors(&pcb);
+    eprintln!("pre-route hard DRC: {}", pre_hard.len());
+    for e in pre_hard.iter().take(20) {
+        eprintln!("  {e}");
+    }
+    let mut open = open_nets(&pcb);
+    eprintln!("open before route ({}): {:?}", open.len(), open);
+    let mut opts = RouteOptions {
+        through_vias_only: true,
+        microvia: None,
+        effort: 2.0,
+        no_route_layers: vec![In1Cu],
+        use_push_shove: true,
+        prestitch_planes: false,
+        prune_dangling_copper: true,
+        ..Default::default()
+    };
+    opts.pour_policy.enabled = false;
+    let planes = ["GND", "VM"];
+    // LQFP VSS/VSSA pins: short inward stub + via under the (now empty) package body, before
+    // signals claim the perimeter. Same treatment ST's reference layouts use.
+    let u1 = pcb.footprints.iter().find(|f| f.reference == "U1").unwrap().clone();
+    let vd = pcb.rules.default_rules.via_diameter;
+    let vdr = pcb.rules.default_rules.via_drill;
+    for p in u1.pads.iter().filter(|p| p.net.as_deref() == Some("GND")) {
+        let pp = pad_world_position(&u1, p);
+        let (dx, dy) = (U1C.0 - pp.x, U1C.1 - pp.y);
+        let (ux, uy) = if dx.abs() > dy.abs() { (dx.signum(), 0.0) } else { (0.0, dy.signum()) };
+        let base = hard_errors(&pcb).len();
+        let mut ok = false;
+        'site: for inward in [1.45, 1.7, 1.95, 2.2] {
+            for lat in [0.0, 0.5, -0.5, 1.0, -1.0] {
+                let c = Vec2::new(pp.x + ux * inward + uy.abs() * lat, pp.y + uy * inward + ux.abs() * lat);
+                let mut t = pcb.clone();
+                t.traces.push(Trace { net: "GND".into(), start: pp, end: Vec2::new(pp.x + ux * inward, pp.y + uy * inward), width: 0.25, layer: FCu, source: Some(CopperSource::Manual) });
+                if lat != 0.0 {
+                    t.traces.push(Trace { net: "GND".into(), start: Vec2::new(pp.x + ux * inward, pp.y + uy * inward), end: c, width: 0.25, layer: FCu, source: Some(CopperSource::Manual) });
+                }
+                t.vias.push(Via { position: c, diameter: vd, drill: vdr, start_layer: FCu, end_layer: BCu, net: "GND".into(), via_type: Some(ViaType::Through), source: Some(CopperSource::Manual) });
+                if hard_errors(&t).len() <= base {
+                    pcb = t;
+                    ok = true;
+                    break 'site;
+                }
+            }
+        }
+        eprintln!("  U1.{} GND under-body via: {}", p.number, if ok { "ok" } else { "FAILED" });
+    }
+    escape_planes(&mut pcb, &planes);
+    open = open_nets(&pcb);
+    // Zero via-in-pad (A27 rule): every SMD land is a no-via keepout while the router runs.
+    let saved_keepouts = pcb.keepouts.clone();
+    let pad_keepouts: Vec<Keepout> = pcb
+        .footprints
+        .iter()
+        .filter(|f| !is_art(f))
+        .flat_map(|f| f.pads.iter().filter(|p| p.pad_type == PadType::SMD).map(move |p| pad_bx(f, p)))
+        .map(|b| Keepout {
+            outline: vec![Vec2::new(b.x0, b.y0), Vec2::new(b.x1, b.y0), Vec2::new(b.x1, b.y1), Vec2::new(b.x0, b.y1)],
+            layers: vec![FCu],
+            no_tracks: false,
+            no_vias: true,
+            no_pour: false,
+            no_components: false,
+        })
+        .collect();
+    pcb.keepouts.extend(pad_keepouts);
+    // Order-based restarts: every attempt re-routes ALL open signal nets from the same ripped
+    // base; nets that failed in any earlier attempt go first (the Kelvin sense pairs always lead).
+    // Keeps the best board. No neighbourhood rip: it thrashed.
+    let base = pcb.clone();
+    {
+        let mut d = doc.clone();
+        d["nodes"]["1"]["op"]["board"] = serde_json::to_value(&pcb)?;
+        std::fs::create_dir_all(&out_dir)?;
+        std::fs::write(out_dir.join("base.vcad"), serde_json::to_string(&d)?)?;
+        if std::env::var("A27C_BASE_ONLY").is_ok() {
+            return Ok(());
+        }
+    }
+    let base_open = open.clone();
+    let mut hard_first: Vec<String> = ["SNA", "SPA", "SNB", "SPB"].iter().map(|s| s.to_string()).collect();
+    let mut best: Option<(usize, Pcb, Vec<String>)> = None;
+    for attempt in 0..8 {
+        let mut t = base.clone();
+        let mut topen = base_open.clone();
+        for pass in 0..3 {
+            let sig: Vec<String> = topen.iter().filter(|n| !planes.contains(&n.as_str())).cloned().collect();
+            if pass > 0 {
+                escape_planes(&mut t, &planes);
+                topen = open_nets(&t);
+            }
+            if sig.is_empty() {
+                break;
+            }
+            opts.priority_nets = hard_first.iter().filter(|n| sig.contains(n)).cloned().collect();
+            let r = route_all_with_opts(&t, t.rules.default_rules.trace_width, &sig, &opts);
+            let source = Some(CopperSource::Autoroute);
+            for v in &r.vias {
+                t.vias.push(v.to_board_via(&t, source));
+            }
+            let n = r.traces.len();
+            t.traces.extend(r.traces.into_iter().map(|x| Trace { net: x.net, start: x.start, end: x.end, width: x.width, layer: x.layer, source }));
+            topen = open_nets(&t);
+            if n == 0 {
+                break;
+            }
+        }
+        escape_planes(&mut t, &planes);
+        topen = open_nets(&t);
+        let score = topen.len() * 100 + hard_errors(&t).len();
+        eprintln!("attempt {attempt}: priority={:?} open={:?} hard={}", hard_first, topen, hard_errors(&t).len());
+        for n in topen.iter().filter(|n| !planes.contains(&n.as_str())) {
+            if !hard_first.contains(n) {
+                hard_first.insert(4.min(hard_first.len()), n.clone());
+            }
+        }
+        if best.as_ref().map_or(true, |b| score < b.0) {
+            best = Some((score, t, topen.clone()));
+        }
+        if score == 0 {
+            break;
+        }
+    }
+    let (_, bp, bo) = best.unwrap();
+    pcb = bp;
+    open = bo;
+    pcb.keepouts = saved_keepouts;
+    let hard = hard_errors(&pcb);
+    let vips: Vec<String> = via_in_pad(&pcb).into_iter().filter(|v| !vip_before.contains(v)).collect();
+    eprintln!("final: hard DRC={}, open={:?}, new via-in-pad={:?}", hard.len(), open, vips);
+    for e in hard.iter().take(30) {
+        eprintln!("  {e}");
+    }
+
+    // 5. Save vcad + KiCad project (same export path as torc_a27.rs).
+    doc["nodes"]["1"]["op"]["board"] = serde_json::to_value(&pcb)?;
+    let mut sch_val = serde_json::to_value(&sheet)?;
+    let mut sch_nets: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for fp in pcb.footprints.iter().filter(|f| !is_art(f)) {
+        for pad in &fp.pads {
+            if let Some(ref net) = pad.net {
+                if !net.is_empty() && !pad.number.is_empty() {
+                    sch_nets.entry(net.clone()).or_default().push(format!("{}.{}", fp.reference, pad.number));
+                }
+            }
+        }
+    }
+    sch_val["nets"] = serde_json::to_value(&sch_nets)?;
+    doc["schematic"] = sch_val;
+    std::fs::write(out_dir.join("torc-a27.vcad"), serde_json::to_string(&doc)?)?;
+
+    let mut kpcb = pcb.clone();
+    for f in kpcb.footprints.iter_mut().filter(|f| !f.properties.contains_key("art")) {
+        let c = sheet.components.iter().find(|c| c.reference == f.reference).unwrap();
+        for p in f.pads.iter_mut().filter(|p| p.net.is_none() && !p.number.is_empty()) {
+            let pin = c.pins.iter().find(|pin| pin.number == p.number).unwrap();
+            let name = format!("unconnected-({}-{}-Pad{})", f.reference, pin.name, p.number);
+            kpcb.nets.push(Net { id: name.clone(), name: name.clone() });
+            p.net = Some(name);
+        }
+    }
+    let files = write_kicad_project(&sheet, &kpcb, "torc-a27");
+    let pcb_text = &files.iter().find(|(p, _)| p.ends_with(".kicad_pcb")).unwrap().1;
+    let loaded = parse_kicad_pcb(pcb_text)?;
+    eprintln!("KiCad round-trip OK: footprints={}, traces={}, vias={}", loaded.footprints.len(), loaded.traces.len(), loaded.vias.len());
+    for (name, contents) in files {
+        let p = out_dir.join(&name);
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        if name.ends_with(".kicad_pcb") {
+            let contents = contents.replace("(clearance 0.44)", "(clearance 0.4)").replace("(min_thickness 0.44)", "(min_thickness 0.4)");
+            // Zone fills are added by clean_a27, which re-exports this board.
+            std::fs::write(&p, contents)?;
+        } else {
+            std::fs::write(&p, contents)?;
+        }
+    }
+    eprintln!("Exported KiCad project to {}", out_dir.display());
+    if !hard.is_empty() || !open.is_empty() {
+        std::process::exit(2);
+    }
+    Ok(())
+}

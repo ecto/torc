@@ -1,5 +1,7 @@
 # torc-a27 — JLCPCB package and quote (2026-12-22)
 
+> **Stale (2026-12-22):** this package and quote are for the `f46e6cc` board (UFQFPN U1, MA730 U3). `../../torc-a27-bom-lcsc.csv` already carries the A27c parts (LQFP-48 STM32G431CBT6, MT6835, review fixes); the matching board is not routed yet, so do not pair that BOM with these gerbers.
+
 Files (all from the `f46e6cc` fab package, 0-violation DRC):
 
 - `torc-a27-gerbers.zip`: 11 layers + PTH/NPTH drills + job file (sha256 `070b7ee1…72c37e67`)

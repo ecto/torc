@@ -9,6 +9,20 @@ fn is_lcsc(p: &str) -> bool {
     p.len() > 1 && p.starts_with('C') && p[1..].chars().all(|c| c.is_ascii_digit())
 }
 
+/// JLC/EasyEDA 0-degree orientation vs our footprint drawings (degrees CCW, added to the KiCad
+/// angle). JLC's zero: 2-terminal polarised parts cathode/pin 1 on the LEFT; ICs pin 1 top-left
+/// with pins 1..n down the left side. UNVERIFIED: derived from the
+/// drawings only; every polarized part (incl. D6, Qs, U1, U2) still has to be checked in JLC's preview.
+fn jlc_rot_offset(pkg: &str) -> f64 {
+    match pkg {
+        // pad 1 (cathode) drawn on the RIGHT (+x); SMA (A24_SMA) has it on the left -> no offset.
+        "A24_SOD123" => 180.0,
+        // U3 TSSOP-16 drawn turned 90 deg (pin 1 bottom-left, pins 1-8 along the south row).
+        "A27_TSSOP16" => 90.0,
+        _ => 0.0,
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "hardware/A27".into()));
     let out = dir.join("fab/jlc");
@@ -48,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if !placed.contains(&rf) { continue; }
         let x: f64 = r[3].parse()?;
         let y: f64 = r[4].parse()?;
-        let rot = r[5].parse::<f64>()?.rem_euclid(360.0);
+        let rot = (r[5].parse::<f64>()? + jlc_rot_offset(&r[2])).rem_euclid(360.0);
         let layer = if &r[6] == "top" { "Top" } else { "Bottom" };
         cpl.write_record([rf.clone(), format!("{x:.4}mm"), format!("{y:.4}mm"), layer.into(), format!("{rot:.0}")])?;
         seen.insert(rf);
