@@ -568,6 +568,8 @@ impl Drive {
         let target = self.limit_current(raw.command.i_q);
         let step = self.config.current_slew * DT;
         self.i_q_ref += (target - self.i_q_ref).clamp(-step, step);
+        // A rising bus cannot wait for the slew limit.
+        self.i_q_ref = self.limit_regeneration(self.i_q_ref);
 
         let rotor = RotorState {
             theta_sample: self.rotor.electrical_angle(a27::ENCODER_DELAY),
@@ -592,11 +594,6 @@ impl Drive {
     /// Apply the peak, I²t, temperature and regeneration limits.
     fn limit_current(&self, wanted: f32) -> f32 {
         let limits = &self.config.limits;
-        /// 1 below `band.0`, 0 above `band.1`, linear between.
-        fn taper(x: f32, band: (f32, f32)) -> f32 {
-            ((band.1 - x) / (band.1 - band.0)).clamp(0.0, 1.0)
-        }
-
         // Peak current until the I² average nears continuous², then fold back.
         let full = limits.current_continuous * limits.current_continuous;
         let headroom = taper(self.heat, (0.8 * full, full));
@@ -606,9 +603,21 @@ impl Drive {
         // A missing sensor is a fault, handled before this runs.
         limit *= taper(self.temperature.unwrap_or(f32::MAX), limits.temperature);
 
-        if wanted * self.rotor.speed() < 0.0 {
-            limit *= taper(self.v_bus, limits.regen_taper);
-        }
-        wanted.clamp(-limit, limit)
+        self.limit_regeneration(wanted.clamp(-limit, limit))
     }
+
+    /// Scale braking current down as the bus rises.
+    fn limit_regeneration(&self, i_q: f32) -> f32 {
+        if i_q * self.rotor.speed() >= 0.0 {
+            return i_q;
+        }
+        let limits = &self.config.limits;
+        let most = limits.current_peak * taper(self.v_bus, limits.regen_taper);
+        i_q.clamp(-most, most)
+    }
+}
+
+/// 1 below `band.0`, 0 above `band.1`, linear between.
+fn taper(x: f32, band: (f32, f32)) -> f32 {
+    ((band.1 - x) / (band.1 - band.0)).clamp(0.0, 1.0)
 }

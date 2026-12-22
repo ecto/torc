@@ -54,10 +54,21 @@ pub struct Limits {
 impl Limits {
     /// Defaults for A2.7 on a 12S pack (50.4 V full).
     ///
-    /// Bus levels follow `hardware/A24/a24.md`: taper 52 to 55 V, fault at
-    /// 56 V, clear below 54 V, no undervoltage trip above the 28 V a pack can sag
-    /// to. 14S is not offered: a full 14S pack (58.8 V) is 1.8 V under the input
-    /// controller's lowest cut-off (60.6 V), about the bus reading's own error.
+    /// Bus levels, agreed with the A27c board side and PROVISIONAL until its
+    /// clamp is final. A reading may be [`a27::BUS_ERROR`] off either way:
+    ///
+    /// | Step | Reading [V] | Real bus [V] |
+    /// |---|---|---|
+    /// | Full 12S pack | | 50.4 |
+    /// | Regeneration tapers to zero | 50.5 to 52.5 | 49.0 to 54.0 |
+    /// | Brake, off to full | 53 to 55 | 51.5 to 56.5 |
+    /// | Fault | 56 | 54.5 to 57.5 |
+    /// | Clamp conducts | | 60 or more |
+    ///
+    /// All steps use the same reading, so its error cannot change their order.
+    /// On a full pack that reads high, regeneration may be cut by up to 70 %.
+    /// The undervoltage trip stays below the 28 V a pack can sag to. 14S is not
+    /// offered: a full 14S pack (58.8 V) is above the fault level.
     ///
     /// Temperatures and the I²t time are placeholders until a bench measures them.
     pub const fn a27_12s() -> Self {
@@ -69,7 +80,7 @@ impl Limits {
             thermal_time: 5.0,
             bus_under: 20.0,
             bus_under_clear: 24.0,
-            regen_taper: (52.0, 55.0),
+            regen_taper: (50.5, 52.5),
             brake: (53.0, 55.0),
             bus_over: 56.0,
             bus_over_clear: 54.0,
@@ -123,13 +134,12 @@ impl Config {
             return Err(ConfigError::Current);
         }
 
-        // 60.6 V is the lowest level at which the input controller (U7) may cut
-        // the battery off, which would leave regeneration nowhere to go.
+        // The fault must come before the clamp conducts, even if the bus reads low.
         let bus_ok = l.bus_under > 9.0
             && l.bus_under_clear > l.bus_under
             && l.bus_over_clear > l.bus_under_clear
             && l.bus_over > l.bus_over_clear
-            && l.bus_over < 60.6
+            && l.bus_over < a27::BUS_CLAMP - a27::BUS_ERROR
             && l.regen_taper.0 < l.regen_taper.1
             && l.regen_taper.1 < l.bus_over
             && l.brake.0 < l.brake.1

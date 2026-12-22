@@ -7,6 +7,8 @@ use torc_foc::MotorParams;
 use torc_motor_model::MotorSim;
 
 const STEPS: usize = 20;
+/// What the board itself draws [W]. An estimate, not a measurement.
+const BOARD_WATTS: f32 = 0.5;
 
 fn config() -> Config {
     Config {
@@ -31,12 +33,16 @@ struct Rig {
     v_bus: f32,
     /// Bus capacitance when the battery is disconnected.
     open_bus: Option<f32>,
+    /// Without it, only `BOARD_WATTS` pulls an open bus down.
+    brake_fitted: bool,
     raw: RawInputs,
     out: Outputs,
     /// Overrides the simulated encoder.
     encoder: Option<Result<u32, EncoderError>>,
     /// Stop sending new commands.
     host_silent: bool,
+    /// Error of the bus reading [V].
+    bus_error: f32,
 }
 
 impl Rig {
@@ -47,6 +53,7 @@ impl Rig {
             drive: Drive::new(config, reset).unwrap(),
             v_bus: 48.0,
             open_bus: None,
+            brake_fitted: true,
             raw: RawInputs {
                 phase: [zero; 3],
                 bus: 0,
@@ -63,6 +70,7 @@ impl Rig {
             out: Outputs { bridge: Bridge::Off, driver_enable: false, clear_break: false, brake: 0.0 },
             encoder: None,
             host_silent: false,
+            bus_error: 0.0,
         }
     }
 
@@ -123,8 +131,12 @@ impl Rig {
                 }
             }
             if let Some(farads) = self.open_bus {
-                let brake_load = self.out.brake * self.v_bus / a27::BRAKE_OHMS;
-                self.v_bus -= (bridge_load + brake_load) * dt / farads;
+                let own_load = if self.brake_fitted {
+                    self.out.brake * self.v_bus / a27::BRAKE_OHMS
+                } else {
+                    BOARD_WATTS / self.v_bus
+                };
+                self.v_bus -= (bridge_load + own_load) * dt / farads;
             }
         }
     }
@@ -132,7 +144,7 @@ impl Rig {
     fn tick(&mut self) {
         self.half_period();
         self.raw.phase = self.motor.i_abc.map(a27::counts::current);
-        self.raw.bus = a27::counts::bus_voltage(self.v_bus);
+        self.raw.bus = a27::counts::bus_voltage(self.v_bus + self.bus_error);
         let turns = (self.motor.theta_mech / TAU).rem_euclid(1.0);
         let angle = (turns * (1u32 << 21) as f32) as u32 & 0x1F_FFFF;
         self.raw.encoder = self.encoder.unwrap_or(Ok(angle));
@@ -411,16 +423,70 @@ fn regeneration_tapers_as_the_bus_rises() {
 }
 
 /// Not a protection claim: with only the board's own capacitance (about 92 µF
-/// nominal) the taper is too slow to hold the bus. The drive must at least
-/// notice and shut down.
+/// nominal) the taper is too slow to hold the bus, except at 5 A. The drive must
+/// at least notice and shut down. The peaks printed here are too low, because the
+/// rig leaves out the winding energy that follows a shutdown.
 #[test]
 fn open_bus_on_board_capacitance_ends_in_a_fault() {
-    for i_q in [-5.0, -10.0, -20.0, -40.0] {
+    let (rig, highest) = regenerate_into(92e-6, -5.0);
+    assert_eq!(rig.drive.state(), State::Running, "peak {highest} V");
+    assert!(highest < 56.0, "{highest}");
+    for i_q in [-10.0, -20.0, -40.0] {
         let (rig, highest) = regenerate_into(92e-6, i_q);
         println!("i_q {i_q} A: bus peaked at {highest:.1} V");
         assert_eq!(rig.drive.state(), State::Faulted, "peak {highest} V");
         assert!(rig.drive.faults().contains(Fault::OverVoltage));
     }
+}
+
+/// Brake a frictionless rotor on a bench supply that cannot absorb current, on a
+/// board without a brake resistor, for half a second. The host never lets go of
+/// enable. Returns how often the bridge started and the highest bus voltage.
+fn brake_into_a_bench_supply(farads: f32, i_q: f32) -> (Rig, u32, f32) {
+    let mut rig = Rig::ready();
+    rig.brake_fitted = false;
+    rig.motor.friction = 0.0;
+    rig.motor.omega = 300.0;
+    rig.run(0.01);
+    rig.start(0.0);
+    rig.open_bus = Some(farads);
+    rig.raw.command.i_q = i_q;
+    let (mut starts, mut highest) = (1, 0.0f32);
+    for _ in 0..12_000 {
+        let was_on = rig.bridge_on();
+        rig.tick();
+        rig.v_bus = rig.v_bus.max(48.0);
+        highest = highest.max(rig.v_bus);
+        starts += (rig.bridge_on() && !was_on) as u32;
+    }
+    println!("{:.0} uF, {i_q} A: {highest:.1} V, {:?}", farads * 1e6, rig.drive.state());
+    (rig, starts, highest)
+}
+
+#[test]
+fn a_supply_that_cannot_absorb_current_ends_in_a_coast() {
+    // Gentle enough for the capacitance: the taper takes the torque away and the
+    // drive keeps running.
+    for (farads, i_q) in [(92e-6, -2.0), (330e-6, -5.0), (1e-3, -20.0)] {
+        let (rig, _, highest) = brake_into_a_bench_supply(farads, i_q);
+        assert_eq!(rig.drive.state(), State::Running, "{highest} V");
+        assert!(rig.drive.telemetry().i_q_ref.abs() < 0.1);
+        assert!(rig.motor.omega > 290.0, "still turning: {}", rig.motor.omega);
+    }
+    // Too hard: one fault, and the bridge stays off although enable is still set.
+    for (farads, i_q) in [(92e-6, -40.0), (330e-6, -40.0), (1e-3, -40.0)] {
+        let (rig, starts, highest) = brake_into_a_bench_supply(farads, i_q);
+        assert_eq!((rig.drive.state(), starts), (State::Faulted, 1), "{highest} V");
+        assert!(rig.drive.faults().contains(Fault::OverVoltage));
+        assert!(rig.motor.omega > 290.0, "still turning: {}", rig.motor.omega);
+    }
+}
+
+/// Following the slew limit, the taper let the bus reach 61.4 V here.
+#[test]
+fn the_taper_does_not_wait_for_the_slew_limit() {
+    let (_, _, highest) = brake_into_a_bench_supply(92e-6, -40.0);
+    assert!(highest < 60.0, "{highest} V");
 }
 
 // --- Every way to turn off ---
@@ -772,5 +838,52 @@ fn self_check_passes_while_the_motor_coasts_fast() {
         rig.run(0.3);
         assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
         assert!((rig.drive.telemetry().speed - omega).abs() < 5.0);
+    }
+}
+
+// --- Bus levels ---
+
+/// Real bus voltages at which each step happens as the bus rises slowly while
+/// the motor brakes at full current: taper starts, regeneration gone, brake
+/// starts, brake full, fault.
+fn bus_steps(bus_error: f32) -> [f32; 5] {
+    let mut rig = Rig::ready();
+    rig.bus_error = bus_error;
+    rig.motor.inertia = 1e3; // holds its speed
+    rig.motor.omega = 50.0;
+    rig.run(0.01);
+    rig.start(-60.0);
+    rig.run(0.005);
+    let mut steps = [None; 5];
+    while rig.drive.state() == State::Running {
+        rig.v_bus += 10.0 * a27::DT;
+        assert!(rig.v_bus < 60.0, "no fault: {steps:?}");
+        rig.tick();
+        let i_q = rig.drive.telemetry().i_q_ref;
+        let brake = rig.out.brake;
+        let faulted = rig.drive.state() == State::Faulted;
+        for (step, now) in steps.iter_mut().zip([i_q > -59.0, i_q >= 0.0, brake > 0.0, brake >= 1.0, faulted]) {
+            if now {
+                step.get_or_insert(rig.v_bus);
+            }
+        }
+    }
+    assert!(rig.drive.faults().contains(Fault::OverVoltage));
+    steps.map(|s| s.unwrap_or_else(|| panic!("a step never came: {steps:?}")))
+}
+
+#[test]
+fn bus_steps_keep_their_order_at_both_ends_of_the_reading_error() {
+    const FULL_PACK: f32 = 50.4;
+    for bus_error in [-a27::BUS_ERROR, 0.0, a27::BUS_ERROR] {
+        let steps = bus_steps(bus_error);
+        println!("reading off by {bus_error:+.1} V: {steps:.2?}");
+        assert!(steps.windows(2).all(|s| s[0] < s[1]), "{steps:?}");
+        for (step, reading) in steps.into_iter().zip([50.5, 52.5, 53.0, 55.0, 56.0]) {
+            assert!((step + bus_error - reading).abs() < 0.1, "{steps:?}, off by {bus_error}");
+        }
+        let [_, _, brake, _, fault] = steps;
+        assert!(brake > FULL_PACK, "a full pack must not run the brake: {steps:?}");
+        assert!(fault < a27::BUS_CLAMP, "the fault must come before the clamp: {steps:?}");
     }
 }
