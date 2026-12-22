@@ -17,7 +17,7 @@ use vcad_ecad_pcb::geometry::pad_world_position;
 use vcad_ecad_pcb::router::auto::{route_all_with_opts, RouteOptions};
 use vcad_ecad_symbols::{parse_kicad_pcb, write_kicad_project};
 use vcad_ir::ecad::{
-    CopperSource, Footprint, Net, Pad, PadShape, PadType, Pcb, PcbLayer::*, PinType, SchematicPin, SchematicSheet,
+    CopperSource, Footprint, Net, Pad, PadShape, PadType, Pcb, PcbLayer, PcbLayer::*, PinType, SchematicPin, SchematicSheet,
     Keepout, Trace, Via, ViaType,
 };
 use vcad_ir::Vec2;
@@ -287,6 +287,59 @@ fn via_in_pad(pcb: &Pcb) -> Vec<String> {
         .collect()
 }
 
+/// True when the island holding the pad at `p` touches a pour of `net` (a legal via can still
+/// land in a pour cut-out, so "no DRC error" is not enough).
+fn reaches_pour(pcb: &Pcb, net: &str, p: Vec2) -> bool {
+    net_copper_islands(pcb, net)
+        .iter()
+        .any(|i| i.pours > 0 && i.pads.iter().any(|q| (q.position.x - p.x).hypot(q.position.y - p.y) < 1e-6))
+}
+
+fn dpt_seg(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 < 1e-12 { 0.0 } else { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) };
+    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+}
+
+fn dseg_seg(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> f64 {
+    let o = |p: Vec2, q: Vec2, r: Vec2| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    if o(a, b, c) * o(a, b, d) < 0.0 && o(c, d, a) * o(c, d, b) < 0.0 {
+        return 0.0;
+    }
+    dpt_seg(a, c, d).min(dpt_seg(b, c, d)).min(dpt_seg(c, a, b)).min(dpt_seg(d, a, b))
+}
+
+/// Nets in `rippable` whose copper is closer than `clr` to `net`'s copper.
+fn conflicts(pcb: &Pcb, net: &str, rippable: &BTreeSet<String>, clr: f64) -> BTreeSet<String> {
+    // (start, end, width, layer; None = through via, every layer)
+    let segs = |own: bool| -> Vec<(Vec2, Vec2, f64, Option<PcbLayer>, &str)> {
+        let want = |n: &str| if own { n == net } else { n != net && rippable.contains(n) };
+        pcb.traces
+            .iter()
+            .filter(|t| want(&t.net))
+            .map(|t| (t.start, t.end, t.width, Some(t.layer), t.net.as_str()))
+            .chain(pcb.vias.iter().filter(|v| want(&v.net)).map(|v| (v.position, v.position, v.diameter, None, v.net.as_str())))
+            .collect()
+    };
+    let mine = segs(true);
+    segs(false)
+        .into_iter()
+        .filter(|(c, d, w2, l2, _)| {
+            mine.iter().any(|(a, b, w, l, _)| (l.is_none() || l2.is_none() || l == l2) && dseg_seg(*a, *b, *c, *d) < clr + (w + w2) / 2.0 - 1e-6)
+        })
+        .map(|x| x.4.to_string())
+        .collect()
+}
+
+fn add_route(pcb: &mut Pcb, nets: &[String], opts: &RouteOptions) {
+    let r = route_all_with_opts(pcb, pcb.rules.default_rules.trace_width, nets, opts);
+    let source = Some(CopperSource::Autoroute);
+    let vias: Vec<Via> = r.vias.iter().map(|v| v.to_board_via(pcb, source)).collect();
+    pcb.vias.extend(vias);
+    pcb.traces.extend(r.traces.into_iter().map(|x| Trace { net: x.net, start: x.start, end: x.end, width: x.width, layer: x.layer, source }));
+}
+
 /// Plane pads left without a path to their pour get an off-pad via + short stub (ring search
 /// outward from the pad; first site that keeps hard DRC unchanged).
 fn escape_planes(pcb: &mut Pcb, planes: &[&str]) {
@@ -323,7 +376,7 @@ fn escape_planes(pcb: &mut Pcb, planes: &[&str]) {
                         via_type: Some(ViaType::Through),
                         source: Some(CopperSource::Manual),
                     });
-                    if hard_errors(&t).len() <= base {
+                    if hard_errors(&t).len() <= base && reaches_pour(&t, net, p) {
                         *pcb = t;
                         done = true;
                         break 'ring;
@@ -613,6 +666,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         eprintln!("  U1.{} GND under-body via: {}", p.number, if ok { "ok" } else { "FAILED" });
     }
+    // U3.12 sits over the 5 mm plane void under the encoder (both planes), so a via beside it hits
+    // no copper. Take it north to the existing GND via at (31.00, 25.98), just outside the void.
+    for (a, b) in [((30.325, 27.165), (30.325, 26.35)), ((30.325, 26.35), (31.0, 25.98))] {
+        pcb.traces.push(Trace { net: "GND".into(), start: Vec2::new(a.0, a.1), end: Vec2::new(b.0, b.1), width: 0.2, layer: FCu, source: Some(CopperSource::Manual) });
+    }
+    eprintln!("U3.12 GND strap: hard DRC={}, reaches plane={}", hard_errors(&pcb).len(), reaches_pour(&pcb, "GND", Vec2::new(30.325, 27.165)));
     escape_planes(&mut pcb, &planes);
     open = open_nets(&pcb);
     // Zero via-in-pad (A27 rule): every SMD land is a no-via keepout while the router runs.
@@ -632,10 +691,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect();
     pcb.keepouts.extend(pad_keepouts);
-    // Order-based restarts: every attempt re-routes ALL open signal nets from the same ripped
-    // base; nets that failed in any earlier attempt go first (the Kelvin sense pairs always lead).
-    // Keeps the best board. No neighbourhood rip: it thrashed.
-    let base = pcb.clone();
+    // Targeted rip-up. Seed board: one full pass. Then repeatedly take a stuck net, route it as if
+    // the other rippable nets were absent, rip only the nets that path really crosses, re-route
+    // those, and keep the result unless it is worse. Several seeds run side by side.
+    let rippable: BTreeSet<String> = open.iter().filter(|n| !planes.contains(&n.as_str()) && n.as_str() != "V3").cloned().collect();
     {
         let mut d = doc.clone();
         d["nodes"]["1"]["op"]["board"] = serde_json::to_value(&pcb)?;
@@ -645,53 +704,103 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     }
-    let base_open = open.clone();
-    let mut hard_first: Vec<String> = ["SNA", "SPA", "SNB", "SPB"].iter().map(|s| s.to_string()).collect();
-    let mut best: Option<(usize, Pcb, Vec<String>)> = None;
-    for attempt in 0..8 {
-        let mut t = base.clone();
-        let mut topen = base_open.clone();
-        for pass in 0..3 {
-            let sig: Vec<String> = topen.iter().filter(|n| !planes.contains(&n.as_str())).cloned().collect();
-            if pass > 0 {
-                escape_planes(&mut t, &planes);
-                topen = open_nets(&t);
+    let gaps = |p: &Pcb| -> BTreeMap<String, usize> {
+        net_islands(p, &names).into_iter().filter(|(_, c)| *c > 1).map(|(n, c)| (n, c - 1)).collect()
+    };
+    let score = |p: &Pcb| gaps(p).values().sum::<usize>() * 100 + hard_errors(p).len();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60 * std::env::var("A27C_MINUTES").ok().and_then(|s| s.parse().ok()).unwrap_or(40u64));
+    let solved = std::sync::atomic::AtomicBool::new(false);
+    let seeds: u64 = std::env::var("A27C_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
+    let run = |seed: u64| -> (usize, Pcb) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut rng = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut rand = move |n: usize| {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng >> 11) as usize % n.max(1)
+        };
+        let mut o = opts.clone();
+        let mut order: Vec<String> = open.iter().filter(|n| !planes.contains(&n.as_str())).cloned().collect();
+        if seed > 0 {
+            for i in (1..order.len()).rev() {
+                order.swap(i, rand(i + 1));
             }
-            if sig.is_empty() {
-                break;
+            o.priority_nets = order.clone();
+        }
+        let mut cur = pcb.clone();
+        add_route(&mut cur, &order, &o);
+        escape_planes(&mut cur, &planes);
+        let mut cs = score(&cur);
+        let mut best = (cs, cur.clone());
+        eprintln!("[{seed}] start score={cs} {:?}", gaps(&cur));
+        let mut it = 0;
+        while best.0 > 0 && !solved.load(Relaxed) && std::time::Instant::now() < deadline {
+            it += 1;
+            let stuck: Vec<String> = gaps(&cur).into_keys().filter(|n| !planes.contains(&n.as_str())).collect();
+            let mut t = cur.clone();
+            let mut again: Vec<String> = vec![];
+            let target = if stuck.is_empty() {
+                // Only a plane is split: re-lay one random rippable net to reopen it.
+                let v: Vec<&String> = rippable.iter().collect();
+                v[rand(v.len())].clone()
+            } else {
+                stuck[rand(stuck.len())].clone()
+            };
+            if rippable.contains(&target) {
+                t.traces.retain(|x| x.net != target);
+                t.vias.retain(|x| x.net != target);
             }
-            opts.priority_nets = hard_first.iter().filter(|n| sig.contains(n)).cloned().collect();
-            let r = route_all_with_opts(&t, t.rules.default_rules.trace_width, &sig, &opts);
-            let source = Some(CopperSource::Autoroute);
-            for v in &r.vias {
-                t.vias.push(v.to_board_via(&t, source));
+            let mut ideal = t.clone();
+            // Hide a random share of the rippable nets so repeats explore different corridors.
+            let share = [100, 100, 60, 35][rand(4)];
+            let hidden: BTreeSet<String> = rippable.iter().filter(|n| **n != target && rand(100) < share).cloned().collect();
+            ideal.traces.retain(|x| !hidden.contains(&x.net));
+            ideal.vias.retain(|x| !hidden.contains(&x.net));
+            let (nt, nv) = (ideal.traces.len(), ideal.vias.len());
+            o.priority_nets = vec![target.clone()];
+            add_route(&mut ideal, &[target.clone()], &o);
+            t.traces.extend(ideal.traces.drain(nt..));
+            t.vias.extend(ideal.vias.drain(nv..));
+            let victims = conflicts(&t, &target, &rippable, clr);
+            t.traces.retain(|x| !victims.contains(&x.net));
+            t.vias.retain(|x| !victims.contains(&x.net));
+            again.extend(victims.iter().cloned());
+            again.extend(stuck.iter().filter(|n| **n != target && !victims.contains(*n)).cloned());
+            for i in (1..again.len()).rev() {
+                again.swap(i, rand(i + 1));
             }
-            let n = r.traces.len();
-            t.traces.extend(r.traces.into_iter().map(|x| Trace { net: x.net, start: x.start, end: x.end, width: x.width, layer: x.layer, source }));
-            topen = open_nets(&t);
-            if n == 0 {
-                break;
+            o.priority_nets = again.clone();
+            if !again.is_empty() {
+                add_route(&mut t, &again, &o);
+            }
+            escape_planes(&mut t, &planes);
+            let ts = score(&t);
+            // Equal scores are accepted (plateau walk); one step worse now and then.
+            if ts <= cs || (ts <= best.0 + 100 && rand(10) == 0) {
+                cur = t;
+                cs = ts;
+            }
+            if cs < best.0 {
+                best = (cs, cur.clone());
+                eprintln!("[{seed}] it {it}: score={cs} {:?}", gaps(&cur));
             }
         }
-        escape_planes(&mut t, &planes);
-        topen = open_nets(&t);
-        let score = topen.len() * 100 + hard_errors(&t).len();
-        eprintln!("attempt {attempt}: priority={:?} open={:?} hard={}", hard_first, topen, hard_errors(&t).len());
-        for n in topen.iter().filter(|n| !planes.contains(&n.as_str())) {
-            if !hard_first.contains(n) {
-                hard_first.insert(4.min(hard_first.len()), n.clone());
-            }
+        if best.0 == 0 {
+            solved.store(true, Relaxed);
         }
-        if best.as_ref().map_or(true, |b| score < b.0) {
-            best = Some((score, t, topen.clone()));
-        }
-        if score == 0 {
-            break;
-        }
-    }
-    let (_, bp, bo) = best.unwrap();
-    pcb = bp;
-    open = bo;
+        eprintln!("[{seed}] done after {it} its, score={}", best.0);
+        best
+    };
+    let mut results: Vec<(usize, Pcb)> = std::thread::scope(|s| {
+        let hs: Vec<_> = (0..seeds).map(|k| { let run = &run; s.spawn(move || run(k)) }).collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    results.sort_by_key(|r| r.0);
+    pcb = results.swap_remove(0).1;
+    open = open_nets(&pcb);
+    let in2: f64 = pcb.traces.iter().filter(|t| t.layer == In2Cu).map(|t| (t.end.x - t.start.x).hypot(t.end.y - t.start.y)).sum();
+    eprintln!("signal length cut into the In2 VM plane: {in2:.1} mm");
     pcb.keepouts = saved_keepouts;
     let hard = hard_errors(&pcb);
     let vips: Vec<String> = via_in_pad(&pcb).into_iter().filter(|v| !vip_before.contains(v)).collect();

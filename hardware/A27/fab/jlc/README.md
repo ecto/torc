@@ -73,3 +73,42 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 - Economic PCBA is disabled for this spec, so Standard PCBA with edge rails (depanel optional, extra).
 - Stackup/finish: TG155 is forced, JLC default 7628 stackup (no impedance stackup specified), vias plugged (tented isn't offered at 4L), plain black (accepted in place of matte).
 - Placement rotations were not visually checked in JLC's preview. Enable "Confirm Parts Placement" on the first order.
+
+## Open design risks and bring-up requirements (blind review, 2026-12-22)
+
+### OPEN: VM overvoltage protection sits above the ratings of parts on VM (Cam to decide; no design change made)
+
+| Part | Pin / rail | Abs max (TI datasheet) |
+|---|---|---|
+| U6 LMR51606 | VIN on VM | **70 V** (65 V recommended) |
+| U2 DRV8353S | VM on VM | **80 V** (VDRAIN and SHx 102 V) |
+| U7 LM74502 | VS on PVS (input side, 60 V Zener D8) | **65 V** |
+
+- D4 (SMAJ58A) breaks down at 64.4 V min and clamps at 93.6 V @ 4.3 A. At rated pulse current that is 24 V over U6's limit and 14 V over U2's.
+- The LM74502 OV trip is 65.03 V typ (60.60–69.34 V). It overlaps TVS breakdown and U7's own 65 V rating. It also opens the *input* FETs: during regen that removes the battery as a sink, so it does not limit VM.
+- The brake (3× 220 Ω, about 49 W at 60 V, about 6% long-run duty) depends on firmware. With the MCU halted or in reset it does nothing.
+- `SIMULATION-REPORT.md` pass 4 calls an 82.8 V hard-plug peak a PASS against the 100 V FETs only. That peak exceeds U6 (70 V) and U2 VM (80 V), so the PASS should not be relied on.
+
+Options, which can be combined:
+
+1. **Raise the weak parts (recommended for the next rev):** a 100 V buck in place of U6, and feed U2 VM from a filtered/clamped or regulated supply (VDRAIN stays on the bus). This is the only option that removes the U6 problem at the source. Footprint change.
+2. **Firmware brake and regen limit (needed either way):** brake on near 60 V, below the 60.60 V OV minimum, with regen current cut back when the brake reaches its energy limit. Leaves about 1 V over a full 14S pack (58.8 V), so ADC tolerance matters. No protection if firmware is not running.
+3. **Hardware comparator on the brake gate:** works without the MCU. Adds back the comparator A27 removed.
+4. **Bigger TVS (SMBJ/SMCJ58A):** lower dynamic resistance, so a lower clamp at the same current, but breakdown alone can reach about 71 V. Cannot protect U6 by itself.
+5. **Limit to 12S (50.4 V) with a 51 V TVS and lower OV trip:** more margin, but SMAJ51A still clamps near 82 V at rated current. Reduces the risk, does not close it.
+
+### Production programming: BOOT0 option bytes (required)
+
+CAN_RX is on PB8/BOOT0. The transceiver holds RXD high when the bus is idle, and R15 (10 k) cannot override it. With factory option bytes the MCU can therefore start in the system bootloader instead of flash. Program every board once over SWD:
+
+`STM32_Programmer_CLI -c port=SWD -ob nSWBOOT0=0 nBOOT0=1`
+
+No STM32 firmware or programming script lives in this repo, so nothing sets this today.
+
+### Other notes
+
+- **U3 firmware:** the MT6835 needs a new driver (SPI mode 3, ≤16 MHz, 24-bit commands). It is not register- or frame-compatible with the MA730. Pin moves: ENC_CS PC4 → PB1, ENABLE PC6 → PB11.
+- **U6 idle current:** LMR51606**YF** is forced-PWM, so no-load input current is in the mA range instead of the µA range of the PFM part (YDBVR, 2 in stock). Matters for battery storage; not measured.
+- **R30A–C:** 13.75 W each at 55 V full-on. The AS12 choice assumes ≤0.5 s full-on events (≤7 J per resistor) and ≤14% long-run duty. Firmware must enforce both.
+- **L1 (open):** 0.92 A saturation is below U6's current limit (1.1 A typ / 1.4 A max). No stocked 3×3 mm 10 µH part exceeds 1.4 A. FNR4030S100MT (C167879, 4×4 mm, 2.4 A) does, but needs a footprint change.
+- **Placement rotations:** not verified yet. Every polarized part must be checked in JLC's preview, and "Confirm Parts Placement" turned on, before any order.
