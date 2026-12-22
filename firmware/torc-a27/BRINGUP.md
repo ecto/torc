@@ -157,17 +157,36 @@ does not go into this public repository.
 
 Clamp the motor. Nothing on the shaft. Supply 36 V, limit 1 A.
 
-1. Turn the shaft by hand forwards: speed in frame 0x300 must be positive when
-   the phases go through U, V, W. If not, set `encoder_reversed`. **Wrong
-   direction or offset makes the motor run away or lock, and nothing in the
-   firmware detects that.**
-2. Find the encoder offset with at most 2 A.
-3. Command 0.5 A for 0.2 s, then stop the commands. The shaft must turn forwards.
-   Then -0.5 A.
-4. Compare torque at +2 A and -2 A at standstill with a lever and a scale. Equal
+**Nothing may feed energy back yet.** A turning rotor holds J x speed² / 2, and the
+bus capacitors take only about 0.06 J between 48 and 55 V (170 µF assumed). So slow
+the motor down by commanding 0 A or by disabling, and let friction stop it.
+**Never command a current against the rotation**, and wait for standstill before
+driving the other way.
+
+1. Bench build, bridge off. Turn the shaft by hand, forwards as the robot means it.
+   Note which way the encoder counts.
+2. **Fixed-angle current, 2 A.** The field turns slowly forwards and back, and the
+   rotor has to follow. This gives the encoder's offset and direction, and shows
+   wrong pole pairs, a blocked rotor and a stuck encoder. Swapped phases show as a
+   reversed encoder: compare with point 1, and if they disagree, correct the wiring.
+   Only if both directions agree, store the result as "angle checked" for this board
+   with this motor.
+3. **Go on only with "angle checked" set.** It is void as soon as motor, encoder or
+   board is changed, or the offset is set again.
+4. Command 0.5 A for 0.2 s, then stop the commands. The shaft must turn forwards.
+   Wait for standstill, then -0.5 A.
+5. Compare torque at +2 A and -2 A at standstill with a lever and a scale. Equal
    within 10 %, and close to the calculated value: the offset is right.
-5. Free running, low current, speed in steps to a third of the highest.
-6. Unplug the encoder while it turns slowly: bridge off.
+6. Free running, low current, speed in steps to a third of the highest. Slow down
+   with 0 A, as above.
+7. Unplug the encoder while it turns slowly: bridge off.
+8. Set the speed limit below the present speed range and pass it: bridge off,
+   overspeed shown.
+
+What the firmware catches by itself: a wrong angle once the motor turns fast enough,
+and overspeed. **It cannot see a wrong angle at standstill or at a crawl.** A motor
+that locks and swings about one spot keeps its current. [NOTES.md](NOTES.md) has the
+numbers.
 
 ## 8. Braking and load
 
@@ -193,17 +212,16 @@ Thermocouples on the hottest FET, on U1 and next to the temperature sensor.
 
 ## What firmware still needs for this
 
-None of it is written. It waits for the final netlist.
-
-| Needed | For step | Why |
+| Needed | For step | State |
 |---|---|---|
-| Limits for the bench: arms at 26 V, low trip and current limits | 4 to 7 | Normal arming moves to 36 V |
-| Motor data from a file outside the repository | 6, 7 | Today it would have to go into `src/settings.rs` |
-| A command that drives current along a fixed angle | 7.2 | The only command today is torque current, so the offset cannot be found |
-| A check that the motor turns the way it is driven, and an overspeed fault | 7.3 | A wrong encoder setting is not detected |
-| Bus calibration stored per board | 4 | |
-| Trip latch handling, new shunt and limits | 5, 6 | Planned for the 30 A design |
-| A tool on the computer: sends commands, shows and records all frames | 4 on | There is none |
+| Wrong angle and overspeed faults | 7 | done, simulated |
+| Current along a fixed angle | 7.2 | in work |
+| Limits for the bench: arms at 26 V, low trip and current limits | 4 to 7 | not started |
+| Bus calibration stored per board | 4 | not started |
+| A tool on the computer: sends commands, shows and records all frames | 4 on | not started |
+| Motor data and "angle checked" from outside the repository | 6, 7 | not started |
+| A current limit per motor that ends a stall in time | 7, 9 | not started. Today only the board's limit applies |
+| Pins, shunt values, gains, trip latch | 2 on | waits for the final netlist |
 
 Nothing here has been checked against a real board. The hardware side has checked
 it against the design; whether every test point fits is decided at placement.
