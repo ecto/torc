@@ -74,10 +74,7 @@ impl Rig {
     fn ready() -> Self {
         let mut rig = Self::new();
         rig.run(0.3);
-        // Wait, standing still, until the brake may work.
-        for _ in 0..(2.0 * a27::PWM_HZ) as u32 {
-            rig.out = rig.drive.tick(&rig.raw);
-        }
+        rig.rest(6.0);
         assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
         rig
     }
@@ -87,6 +84,13 @@ impl Rig {
         let mut rig = Self::ready();
         rig.start(i_q);
         rig
+    }
+
+    /// Let time pass for the drive only. Much faster than simulating the motor.
+    fn rest(&mut self, seconds: f32) {
+        for _ in 0..(seconds * a27::PWM_HZ) as u32 {
+            self.out = self.drive.tick(&self.raw);
+        }
     }
 
     fn start(&mut self, i_q: f32) {
@@ -160,6 +164,12 @@ impl Rig {
         panic!("bridge still on after {limit} ticks: {:?}", self.drive.telemetry());
     }
 
+    fn clear(&mut self) {
+        self.raw.command.clear_faults = true;
+        self.tick();
+        self.raw.command.clear_faults = false;
+    }
+
     /// The bridge is off for `fault`, stays off once the cause is gone and
     /// `enable` is still set, and only comes back after an explicit clear, a
     /// new self-check and a new enable.
@@ -186,11 +196,11 @@ impl Rig {
         self.run(0.01);
         assert_eq!(self.drive.state(), State::Faulted);
 
-        self.raw.command.clear_faults = true;
-        self.tick();
-        self.raw.command.clear_faults = false;
+        self.rest(drive::REARM_TICKS as f32 * a27::DT);
+        self.clear();
         assert_eq!(self.drive.state(), State::SelfCheck);
         self.run(0.3);
+        self.rest(1.0);
         assert_eq!(self.drive.state(), State::Ready, "{:?}", self.drive.telemetry());
         self.start(1.0);
     }
@@ -206,6 +216,8 @@ fn bridge_stays_off_until_every_check_passes() {
         rig.tick();
         assert!(!rig.bridge_on());
     }
+    rig.rest(6.0);
+    assert!(!rig.bridge_on(), "armed by itself once the re-arm wait was over");
     assert_eq!(rig.drive.state(), State::Ready);
     rig.raw.command.enable = false;
     rig.tick();
@@ -266,6 +278,7 @@ fn current_step_settles_without_large_overshoot() {
     let mut rig = Rig::with(cfg, ResetCause::Normal);
     rig.motor.inertia = 1.0; // stays near standstill
     rig.run(0.3);
+    rig.rest(5.0);
     rig.raw.command.enable = true;
     rig.raw.command.i_q = 20.0;
     let mut peak = 0.0f32;
@@ -287,6 +300,7 @@ fn makes_torque_both_ways_and_from_any_angle() {
             let mut rig = Rig::new();
             rig.motor.theta_mech = start as f32 / 12.0 * TAU / 7.0;
             rig.run(0.3);
+            rig.rest(5.0);
             rig.start(sign * 5.0);
             rig.run(0.05);
             assert!(rig.motor.omega * sign > 1.0, "omega {}", rig.motor.omega);
@@ -574,6 +588,7 @@ fn open_input_latches() {
     let mut rig = Rig::new();
     rig.raw.battery = Some(a27::counts::bus_voltage(48.0));
     rig.run(0.3);
+    rig.rest(5.0);
     rig.start(5.0);
     rig.raw.battery = Some(a27::counts::bus_voltage(44.0));
     assert_eq!(rig.ticks_to_off(240), 240);
@@ -636,5 +651,126 @@ fn repeated_resets_cannot_cook_the_brake() {
             assert!(average <= 6.0, "{average} W, reset every {interval} s, {cause:?}");
             assert!(longest <= 0.5, "{longest} s, reset every {interval} s, {cause:?}");
         }
+    }
+}
+
+// --- Re-arming ---
+
+/// Runs a host that always asks to clear and to run, as fast as it can, against
+/// a cause that returns 5 ms after every start. Returns the times [s] at which
+/// the bridge turned on.
+fn hammer(rig: &mut Rig, seconds: f32, cause: impl Fn(&mut RawInputs, bool)) -> Vec<f32> {
+    let (mut starts, mut on_for) = (vec![], 0);
+    for tick in 0..(seconds * a27::PWM_HZ) as u32 {
+        rig.raw.command.seq += 1;
+        rig.raw.command.i_q = 0.0;
+        // Every pattern of enable and clear, changing each tick.
+        rig.raw.command.enable = rig.bridge_on() || tick & 1 != 0;
+        rig.raw.command.clear_faults = tick & 2 != 0;
+        rig.raw.driver_ready = rig.out.driver_enable;
+        cause(&mut rig.raw, on_for > 120);
+        let was_on = rig.bridge_on();
+        rig.out = rig.drive.tick(&rig.raw);
+        on_for = if rig.bridge_on() { on_for + 1 } else { 0 };
+        if rig.bridge_on() && !was_on {
+            starts.push(tick as f32 * a27::DT);
+        }
+    }
+    starts
+}
+
+#[test]
+fn a_hammering_host_gets_three_tries_then_none() {
+    let over_voltage = |raw: &mut RawInputs, now: bool| {
+        raw.bus = a27::counts::bus_voltage(if now { 57.0 } else { 48.0 });
+    };
+    let over_current = |raw: &mut RawInputs, now: bool| {
+        raw.phase = [a27::counts::current(if now { 68.5 } else { 0.0 }); 3];
+    };
+    let hardware = |raw: &mut RawInputs, now: bool| raw.hardware_break = now;
+    let causes: [&dyn Fn(&mut RawInputs, bool); 3] = [&over_voltage, &over_current, &hardware];
+    for cause in causes {
+        let mut rig = Rig::new();
+        rig.raw.bus = a27::counts::bus_voltage(48.0);
+        let starts = hammer(&mut rig, 200.0, cause);
+        assert_eq!(starts.len(), 3, "{starts:?}");
+        assert!(starts[0] >= 4.99, "armed {} s after a reset", starts[0]);
+        assert!(starts.windows(2).all(|s| s[1] - s[0] >= 5.0), "{starts:?}");
+        assert!(rig.drive.faults().contains(Fault::LockedOut));
+        assert!(!rig.out.driver_enable);
+    }
+}
+
+#[test]
+fn faults_far_apart_do_not_lock_the_drive() {
+    let mut rig = Rig::ready();
+    for _ in 0..5 {
+        rig.start(1.0);
+        rig.raw.hardware_break = true;
+        rig.tick();
+        assert_eq!(rig.drive.state(), State::Faulted);
+        assert!(!rig.drive.faults().contains(Fault::LockedOut));
+        rig.raw.hardware_break = false;
+        rig.raw.command.enable = false;
+        rig.motor.omega = 0.0;
+        rig.rest(61.0);
+        rig.clear();
+        rig.run(0.3);
+        rig.rest(1.0);
+    }
+}
+
+/// Disabling at high current dumps as much energy as a fault. At low current
+/// there is nothing to wait for.
+#[test]
+fn re_enabling_waits_only_after_a_stop_at_high_current() {
+    for (i_q, waits) in [(2.0, false), (30.0, true)] {
+        let mut rig = Rig::running(i_q);
+        rig.raw.command.enable = false;
+        rig.tick();
+        assert!(!rig.bridge_on());
+        rig.raw.command.enable = true;
+        rig.run(0.01);
+        assert_eq!(!rig.bridge_on(), waits, "{i_q} A");
+        rig.raw.command.enable = false;
+        rig.motor.omega = 0.0;
+        rig.tick();
+        rig.rest(5.0);
+        rig.start(1.0);
+    }
+}
+
+#[test]
+fn never_arms_above_the_clear_level() {
+    let mut rig = Rig::ready();
+    rig.v_bus = 55.0; // below the fault level, so the drive stays ready
+    rig.raw.command.enable = true;
+    rig.run(0.05);
+    assert_eq!(rig.drive.state(), State::Ready);
+    assert!(!rig.bridge_on());
+    rig.v_bus = 48.0;
+    rig.run(0.01);
+    assert!(rig.bridge_on());
+}
+
+#[test]
+fn a_remembered_lock_out_cannot_be_cleared() {
+    let mut rig = Rig::new();
+    rig.raw.bus = a27::counts::bus_voltage(48.0);
+    rig.drive.lock_out();
+    assert_eq!(hammer(&mut rig, 30.0, |_, _| {}), []);
+    assert_eq!(rig.drive.state(), State::Faulted);
+}
+
+/// Found by the multisim worker: above about 2100 rad/s electrical the speed
+/// tracker never locked, so a coasting motor blocked every restart.
+#[test]
+fn self_check_passes_while_the_motor_coasts_fast() {
+    for omega in [-800.0, 800.0] {
+        let mut rig = Rig::new();
+        rig.motor.omega = omega; // 5600 rad/s electrical
+        rig.run(0.3);
+        assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
+        assert!((rig.drive.telemetry().speed - omega).abs() < 5.0);
     }
 }

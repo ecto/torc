@@ -31,6 +31,20 @@ const INPUT_MATCH: f32 = 2.0;
 /// is filtered at about 1 ms, so shorter differences are only lag.
 const INPUT_OPEN_TICKS: u32 = (0.01 * a27::PWM_HZ) as u32;
 
+/// Turning the bridge off at high current dumps the motor's energy into the bus
+/// clamp, which needs time to cool. The next arming, and the clearing of a
+/// fault, wait this long. The time also runs after a reset, because nothing
+/// tells what happened before it. PROVISIONAL, from the A27 clamp sizing.
+pub const REARM_TICKS: u32 = (5.0 * a27::PWM_HZ) as u32;
+/// Turning off below this current [A] dumps too little to need the wait.
+const QUIET_CURRENT: f32 = 10.0;
+/// Shortest time between two clears.
+const CLEAR_TICKS: u32 = a27::PWM_HZ as u32;
+/// This many faults that stopped a running bridge lock the drive...
+const STRIKES: u8 = 3;
+/// ...unless this much time passed since the one before.
+const STRIKE_TICKS: u32 = (60.0 * a27::PWM_HZ) as u32;
+
 /// Why the processor last reset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResetCause {
@@ -56,6 +70,7 @@ pub struct Command {
     /// Run the bridge. Must be seen low once after every self-check.
     pub enable: bool,
     /// Clear latched faults, on its rising edge and only with `enable` low.
+    /// Ignored until [`REARM_TICKS`] after the bridge turned off: send it again.
     pub clear_faults: bool,
     /// Torque-producing current [A, phase amplitude]. Positive is forwards.
     pub i_q: f32,
@@ -193,6 +208,12 @@ pub struct Drive {
     offset_tick: u32,
     offset_sum: [u32; 3],
 
+    /// Ticks until the drive may arm, or a fault be cleared.
+    hold: u32,
+    /// Faults that stopped a running bridge, and the time since the last.
+    strikes: u8,
+    since_strike: u32,
+
     last_seq: Option<u32>,
     command_age: u32,
     seen_disabled: bool,
@@ -237,6 +258,9 @@ impl Drive {
             temperature_tick: 0,
             offset_tick: 0,
             offset_sum: [0; 3],
+            hold: REARM_TICKS,
+            strikes: 0,
+            since_strike: 0,
             last_seq: None,
             command_age: 0,
             seen_disabled: false,
@@ -244,6 +268,13 @@ impl Drive {
             last_clear: true,
             config,
         })
+    }
+
+    /// Lock the drive until power-off. For a board that remembers a
+    /// [`Fault::LockedOut`] from before a reset.
+    pub fn lock_out(&mut self) {
+        self.faults.insert(Fault::LockedOut);
+        self.state = State::Faulted;
     }
 
     pub fn state(&self) -> State {
@@ -285,6 +316,9 @@ impl Drive {
     pub fn finish(&mut self, raw: &RawInputs) -> Outputs {
         self.rotor.update(raw.encoder.ok(), a27::ENCODER_BITS);
         let new_command = self.track_command(&raw.command);
+        self.hold = self.hold.saturating_sub(1);
+        self.since_strike = self.since_strike.saturating_add(1);
+        let was_running = self.state == State::Running;
 
         let mut clear_break = false;
         match self.state {
@@ -302,14 +336,24 @@ impl Drive {
         match self.state {
             State::Ready => {
                 self.seen_disabled |= !command.enable;
-                if command.enable && self.seen_disabled && new_command {
+                // Above the clear level the bus may be on its clamp, where
+                // switching a FET could exceed the FETs' rating.
+                let allowed = self.hold == 0 && self.v_bus < self.config.limits.bus_over_clear;
+                if command.enable && self.seen_disabled && new_command && allowed {
                     self.state = State::Running;
                     self.i_q_ref = 0.0;
                     self.current.reset();
                 }
             }
             State::Running if !command.enable => self.state = State::Ready,
-            State::Faulted if command.clear_faults && !self.last_clear && !command.enable => {
+            State::Faulted
+                if command.clear_faults
+                    && !self.last_clear
+                    && !command.enable
+                    && self.hold == 0
+                    && !self.faults.contains(Fault::LockedOut) =>
+            {
+                self.hold = CLEAR_TICKS;
                 self.faults = Faults::NONE;
                 self.start_self_check();
             }
@@ -320,6 +364,9 @@ impl Drive {
         let mut bridge = Bridge::Off;
         if self.state == State::Running {
             bridge = self.regulate(raw);
+        }
+        if was_running && self.state != State::Running {
+            self.bridge_stopped();
         }
         self.applied = match bridge {
             Bridge::On { duty, .. } => Some(duty),
@@ -448,6 +495,28 @@ impl Drive {
         self.seen_disabled = false;
         self.state = State::Ready;
         false
+    }
+
+    /// Start the wait, and count the fault if there was one.
+    fn bridge_stopped(&mut self) {
+        let [i_d, i_q] = self.foc.i_dq;
+        let faulted = self.state == State::Faulted;
+        // Written so that a NaN counts as a high current.
+        let quiet = i_d * i_d + i_q * i_q < QUIET_CURRENT * QUIET_CURRENT;
+        if faulted || !quiet {
+            self.hold = REARM_TICKS;
+        }
+        if !faulted {
+            return;
+        }
+        if self.since_strike >= STRIKE_TICKS {
+            self.strikes = 0;
+        }
+        self.since_strike = 0;
+        self.strikes += 1;
+        if self.strikes >= STRIKES {
+            self.lock_out();
+        }
     }
 
     /// Everything wrong in this period.

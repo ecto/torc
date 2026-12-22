@@ -31,6 +31,8 @@ pub enum Fault {
     Clock = 13,
     /// The bus and the battery side disagree: the input FETs are not on.
     InputOpen = 14,
+    /// Too many faults in a row stopped a running bridge. Only power-off clears it.
+    LockedOut = 15,
 }
 
 /// A set of faults.

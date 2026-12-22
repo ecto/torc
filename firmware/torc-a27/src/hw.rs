@@ -9,10 +9,10 @@ use stm32_metapac::{
     comp::vals as comp, dac::vals as dac, flash::vals::Latency, gpio::vals as gpio, gpio::Gpio,
     interrupt, iwdg::vals as iwdg, rcc::vals as rcc, spi::regs::Cr1 as SpiCr1, spi::vals as spi,
     timer::vals as tim, Interrupt, ADC1, ADC12_COMMON, ADC2, COMP1, COMP3, COMP4, DAC3, DBGMCU,
-    FDCAN1, FDCANRAM1, FLASH, GPIOA, GPIOB, GPIOF, IWDG, PWR, RCC, SPI1, SYSCFG, TIM1, TIM4,
+    FDCAN1, FDCANRAM1, FLASH, GPIOA, GPIOB, GPIOF, IWDG, PWR, RCC, SPI1, SYSCFG, TAMP, TIM1, TIM4,
 };
 use torc_control::{
-    Bridge, Command, Drive, EncoderError, RawInputs, ResetCause, Telemetry,
+    Bridge, Command, Drive, EncoderError, Fault, RawInputs, ResetCause, Telemetry,
 };
 
 // ---------------------------------------------------------------- shared state
@@ -97,6 +97,21 @@ pub fn load_fast_code() {
     }
     cortex_m::asm::dsb();
     cortex_m::asm::isb();
+}
+
+/// Marks a locked-out drive in a backup register, which survives every reset but
+/// not power-off: the battery pin is on the 3.3 V rail.
+const LOCKED_OUT: u32 = 0x10C4_ED0F;
+
+fn remember_lock_out() {
+    PWR.cr1().modify(|w| w.set_dbp(true));
+    TAMP.bkpr(0).write(|w| w.set_bkp(LOCKED_OUT));
+}
+
+pub fn was_locked_out() -> bool {
+    RCC.apb1enr1().modify(|w| w.set_rtcapben(true));
+    RCC.apb1enr1().read();
+    TAMP.bkpr(0).read().bkp() == LOCKED_OUT
 }
 
 /// See [`reg::boots_from_flash`].
@@ -753,6 +768,9 @@ fn main_loop(external_clock: bool) -> ! {
             });
             if let Some((telemetry, longest)) = report {
                 led(telemetry.faults.is_empty());
+                if telemetry.faults.contains(Fault::LockedOut) {
+                    remember_lock_out();
+                }
                 if external_clock {
                     send(can::STATUS_ID, can::status(&telemetry));
                     send(can::MOTION_ID, can::motion(&telemetry, longest));
