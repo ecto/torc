@@ -77,7 +77,8 @@ Step by step, on paper only so far: [BRINGUP.md](BRINGUP.md).
 
 - Option bytes: nSWBOOT0 = 0, nBOOT0 = 1, because CAN_RX shares the BOOT0 pin.
   With any other setting the firmware refuses to run and blinks fast.
-- Bench checks: brake FET (Q9) drain voltage with the brake on, encoder CRC start value, sample point and amplifier settling,
+- Bench checks: brake FET (Q9) drain voltage with the brake on, encoder CRC start value,
+  data line high while the encoder listens (tells an angle of zero from a dead line), sample point and amplifier settling,
   comparator noise with no filter, interrupt length (sent in the 0x300 CAN
   message, in steps of 16 cycles), watchdog time, driver SPI rise time.
 - The pin table (`src/pins.rs`) is provisional until A27c is published. Its
