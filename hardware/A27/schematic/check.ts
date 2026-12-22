@@ -137,10 +137,10 @@ wired("DJ", "JVA", "BUS5"); wired("RJ", "JVA", "JV"); wired("RJS", "JCSX", "JCS"
 for (const [net, pins] of [["JCSX", "JPS.1 RJS.1"], ["JCLKX", "JPC.1 RJC.1"], ["JDOX", "JPD.1 RJD.1"], ["JV", "JP5.1 RJ.2"], ["JCS", "RJS.2 U1.3 UJ.1"], ["JCLK", "RJC.2 U1.40 UJ.3"], ["JDO", "RJD.2 U1.41 UJ.4"], ["JDIX", "JPI.1 RJI.1"], ["JDI", "RJI.2 U1.4 UJ.6"]])
   fail([...(nets[net] ?? [])].sort().join(" ") === pins, `${net} connects ${nets[net]}, expected ${pins}`);
 wired("RV3", "V3", "GND");
-{ // 60 V on all four joint sensor wires, no chip counted: V3 must stay below 3.6 V, tolerances the wrong way
+{ // 60 V on all four joint sensor wires and the winding sensor's wire (same bundle), no chip counted: V3 must stay below 3.6 V, tolerances the wrong way
   const load = ["RL1 RL2 RL3", "RL4 RL5 RL6", "RL7 RL8", "ROV1 ROV2", "RTR1 RTR2", "RV3"].reduce((s, l) => s + 1 / l.split(" ").reduce((r, x) => r + ohms(x), 0), 0) / 1.01;
-  const feed = ["RJS", "RJC", "RJD", "RJI"].reduce((s, r) => s + 1 / (0.99 * ohms(r)), 0), v3 = 59.4 * feed / (feed + load);
-  fail(v3 < 3.6, `60 V on the sensor wires lifts V3 to ${v3.toFixed(2)} V`);
+  const feed = ["RJS", "RJC", "RJD", "RJI"].reduce((s, r) => s + 1 / (0.99 * ohms(r)), 1 / (0.99 * ohms("RW1")) + 1 / (0.99 * ohms("RW2"))), v3 = 59.4 * feed / (feed + load);
+  fail(v3 < 3.6, `60 V on the five sensor wires lifts V3 to ${v3.toFixed(2)} V`);
 }
 wired("RVF", "VM", "VMF"); wired("QF", "VFB", "VF", "VMF"); wired("CVF", "VF", "GND"); wired("R6", "VM", "BUS_MID"); wired("R7", "BUS_MID", "BUS_MON"); wired("R8", "BUS_MON", "GND");
 wired("RS2", "OA", "SUM"); wired("RS3", "OB", "SUM"); wired("RS4", "OC", "SUM"); wired("RST", "SUMT", "SUM");

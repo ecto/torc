@@ -30085,7 +30085,7 @@
 					)
 				)
 			)
-			(property "Value" "390R 1% 0805"
+			(property "Value" "220R 1% 0805"
 				(at 0 -2.54 0)
 				(effects
 					(font
@@ -47454,7 +47454,7 @@
 				)
 			)
 		)
-		(property "Value" "390R 1% 0805"
+		(property "Value" "220R 1% 0805"
 			(at 0 -3.81 0)
 			(effects
 				(font

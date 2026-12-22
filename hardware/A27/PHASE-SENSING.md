@@ -193,7 +193,7 @@ Highest phase trip 38.5 A, sum 42.7 A, 4 us to bridge off, 2.6 us for the shunts
 | 16 | 1.69 |
 | 17 | Overvoltage trip level: raise VM slowly from 58 V, bridge switching without a motor, input switch's own overvoltage cut-off bypassed, 20 times | trips at 60.5 to 62.6 V, every time |
 | 18 | Input switch U7: short-circuit level, overcurrent level and time, 20 times each. Temperature trip once, by heating QT | 35 to 45 A; about 22 A for about 5 ms, both limits to be set after the simulation; about 150 C. Stays off until 48 V is taken away, once its latch is drawn |
-| 19 | torc without supply, 60 V on one, two, then all four joint sensor wires, 10 s each, also while 48 V is switched on and off | V3 never above 3.6 V, all six gates stay below 0.5 V, latch tripped once V3 is up, board works afterwards |
+| 19 | torc without supply, 60 V on one, two, then all four joint sensor wires, then those four and the winding sensor's wire, 10 s each, also while 48 V is switched on and off | V3 never above 3.6 V, all six gates stay below 0.5 V, latch tripped once V3 is up, board works afterwards |
 | **18** | **1.54** |
 
 - Peak 83-86 V. This is the turn-off slope only.
