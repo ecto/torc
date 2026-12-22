@@ -93,7 +93,8 @@
   [two "C" "B19" bus c12 9 0 "VM" "GND"] [two "C" "B20" bus c12 9 1 "VM" "GND"] [two "C" "B21" bus c12 9 2 "VM" "GND"]
   [two "C" "B22" bus c12 9 3 "VM" "GND"] [two "C" "B23" bus c12 9 4 "VM" "GND"] [two "C" "B24" bus c12 9 5 "VM" "GND"]
   [two "C" "B25" bus c12 9 6 "VM" "GND"] [two "C" "B26" bus c12 9 7 "VM" "GND"]
-  [d "DVM" "5.0SMDJ54A" smc 9 8 "VM" "GND"]
+  ; two clamps in parallel (audit, 2026-12-22): one alone lets the bus reach 82 to 87 V, too close to 90 V at the FETs. Both beside the bridge.
+  [d "DVM" "5.0SMDJ54A" smc 9 8 "VM" "GND"] [d "DVM2" "5.0SMDJ54A" smc 9 9 "VM" "GND"]
   [r "R6" "120k 0.1%" 7 9 "VM" "BUS_MID"] [r "R7" "120k 0.1%" 8 9 "BUS_MID" "BUS_MON"]
   [r "R8" "10k 0.1%" 7 10 "BUS_MON" "GND"] [c "C14" "2.2n" 8 10 "BUS_MON" "GND"]
 

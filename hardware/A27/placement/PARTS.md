@@ -17,7 +17,7 @@ Paper only. **Nothing was ordered or put in a cart.** Stock and prices are LCSC'
 | **RPA-RPC**, phase sensing | 3 mOhm 3 W, as R20-R22 | C2994641 | 6,230 | 0.06 | 2512, four-wire land | own | as R20-R22 |
 | **UPA-UPC**, phase sensing | INA241B1IDDFR | C7433256 | **69 (23 boards)**; DigiKey about 11,900 | 2.80 (DigiKey, single) | SOT-23-8 thin, 3.7 x 3.3 | KiCad; to check | INA241A1IDDFR, same pads, DigiKey about 5,600 at $3.99 |
 | **UC4**, phase sensing | TLV9024RTER, as UC1-UC3 | C3658714 | with four per board: 157 boards | 1.14 | as UC1-UC3 | as UC1-UC3 | goes if the freeze detector is not needed |
-| DVM, DBUS | 5.0SMDJ54A | C522700 | **152 (76 boards)** | 0.29 | SMC, 10.1 x 2.5 | KiCad | **none at LCSC** |
+| DVM, **DVM2**, DBUS | 5.0SMDJ54A | C522700 | **152 (50 boards)** | 0.29 | SMC, 10.1 x 2.5 | KiCad | **none at LCSC** |
 | QF | FDN86246, 150 V N-FET | C891118 | 1,232 | 0.50 | SOT-23 | KiCad | TM05N10MI, 100 V, C7422777, 3,000 |
 | DZF | 60 V Zener LMSZ5264BT1G | C883189 | 2,420 | 0.03 | SOD-123 | own | none checked |
 | DZG, DZI | 15 V Zener MMSZ5245B | C177050 | 6,880 | 0.04 | SOD-123 | own | BZT52C15 C668893, 7,800 |
@@ -41,7 +41,7 @@ Small resistors and capacitors (0603, 0805) are standard values and not listed.
 - UJ's pins are confirmed by [ST's sheet for the USBLC6-4](https://www.st.com/resource/en/datasheet/usblc6-4.pdf) (Rev 7): 1, 3, 4, 6 lines, 2 GND, 5 supply.
 - RJS, RJC, RJD, RJI: 0.14 W each at 60 V. Take an 0805 rated 0.25 W whose sheet shows at least 0.16 W at 100 C, or 1206 (audit).
 - UJ and RJS, RJC, RJD, RJI sit at the joint sensor's pads. No 60 V from the cable may run on into the board.
-- Not in the fit check yet, places found for each on the free area of the present placement: RE7, DE6, RE8, RE9, RVF, CVF, ROV1, ROV2, DJ, RJ, RJS, RJC, RJD, RJI, UJ, RST, RV3 and six pads. The places near their neighbours still have to be found.
+- Not in the fit check yet, places found for each on the free area of the present placement: RE7, DE6, RE8, RE9, RVF, CVF, ROV1, ROV2, DJ, RJ, RJS, RJC, RJD, RJI, UJ, RST, RV3, DVM2 and six pads. The places near their neighbours still have to be found.
 - Not looked up at LCSC yet: the 22 ohm 2512 surge resistor, 47 ohm 0.5 W 1206, 22k 0.25 W 0805, USBLC6-4SC6 in ST's own version.
 
 ## What this changes

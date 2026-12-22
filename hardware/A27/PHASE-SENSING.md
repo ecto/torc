@@ -317,7 +317,7 @@ What helps, for 40 to 45 A and for 59 A:
 | | Bus peak | Heat | Space and cost |
 |---|---|---|---|
 | Today, one clamp | 81 to 87 V, 87 to 92 V | - | - |
-| **Two of the same clamp in parallel (proposed)** | **73 to 79 V, 77 to 81 V** (C, both at the top of their range) | none in operation | 10.4 x 6.3 mm more, about $0.30 |
+| **Two of the same clamp in parallel (audit agreed, drawn as DVM2)** | **73 to 79 V, 77 to 81 V** (C, both at the top of their range) | none in operation | 10.4 x 6.3 mm more, about $0.30 |
 | Clamp one step lower, 5.0SMDJ51A | about 4 V less | starts at 56.7 V, so it conducts at bus levels allowed today: **no** | same |
 | More capacitors | hardly less, they fill within microseconds | - | - |
 | Slower turn-off | same bus, but smaller spike | half the gate current: about 0.3 W more per phase at 28 A (C) | none |
@@ -326,7 +326,18 @@ What helps, for 40 to 45 A and for 59 A:
 
 - Two parallel clamps do not share evenly: the lower one takes more. The bus then stays below these values, but that one part gets hotter. To be checked in the run.
 - FETs with a higher voltage help only the FETs. The bus capacitors stay 100 V parts, U2 102 V.
-- **Spike, rough (C):** at 200 mA gate current about 1.4 V per nH, at 300 mA about 2.2 V per nH. From 80 V on the bus, 10 V are left: about 7 nH or 4.5 nH.
+- **Spike, rough (C):** at 200 mA gate current about 1.4 V per nH, at 300 mA about 2.2 V per nH. **Plan the loop for 6 nH at 200 mA or 4 nH at 300 mA** (audit): the bus can reach 81 V at 59 A, which leaves 9 V.
 - **Order:** two clamps and a tight loop first. If the run says that is not enough, slower turn-off, then 120 V FETs.
+
+**What the run has to show** (audit), each with the loop at 5 and 10 nH and the gate current really used:
+
+| | Case | Limit |
+|---|---|---|
+| 1 | both clamps at the top of their range, hot | 90 V at the FET's own pins, spike included |
+| 2 | one at the top, one at the bottom: the lower one takes most of the current | that part stays within what it can take hot |
+| 3 | one clamp open, which nobody notices | 100 V at the FET's own pins. Above that, a check that finds a missing clamp is needed |
+| 4 | 240 uH at 40 A, one clamp | none, it checks the estimate of 85 V |
+
+**59 A stays withdrawn with one clamp, and open with two until this run.**
 
 **Aim for the placement, whatever the run says** (audit): 10 uF and 100 nF capacitors right at each half bridge, VM pad at the high-side drain, ground pad at the shunt, unbroken ground plane directly below, no vias in between. Both clamps next to the bridge, each with its own short return. The present 42 to 57 mm are too long.

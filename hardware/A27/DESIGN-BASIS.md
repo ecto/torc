@@ -36,7 +36,7 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 
 ## Circuit for option 4
 
-- **Bus (VM):** twenty-six (was nineteen) 10 uF 100 V X7S 1210 (Samsung CL32Y106KCV6PNE, C22380050) and one 5.0SMDJ54A clamp. At 45 A turn-off, 14 capacitors, hot, highest-voltage part (S): 88 V on VM, 3.65 kW. About 4.5 kW is available hot (E, from typical curves).
+- **Bus (VM):** twenty-six (was nineteen) 10 uF 100 V X7S 1210 (Samsung CL32Y106KCV6PNE, C22380050) and **two 5.0SMDJ54A clamps in parallel** (audit, 2026-12-22, see `PHASE-SENSING.md`, last section). With one clamp, at 45 A turn-off, 14 capacitors, hot, highest-voltage part (S): 88 V on VM, 3.65 kW. About 4.5 kW is available hot (E, from typical curves).
 - **U2 VM and U6:** on a 60 V follower rail, because their limits are 80 and 70 V.
 - **Input:** TPS48111 (C17558994), 1 mOhm shunt, ISCP 2.1k (35-45 A), IWRN 53.6k and RSET 100 ohm (about 22 A), TMR 330 nF with 100k (about 5 ms). **It latches off only while VM stays up; otherwise it tries again after about half a second,** see `schematic/PROTECTION.md`.
 - **Input gate:** PD straight to PGATE, PU through 150k, BST 220 nF, R18 47k, C35 100 nF to GND, 15 V Zener from PGATE to PSRC.

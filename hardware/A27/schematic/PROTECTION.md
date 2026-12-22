@@ -12,13 +12,31 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 | 6 | U7 short-circuit: RS1, RISCP | 35-45 A from the supply | PD pulls the gates of Q7 and Q8 to their source: input open, both directions. The bridge is not told | see the finding below |
 | 7 | U7 overcurrent: RIWRN, CTMR, RTMR | about 22 A for about 5 ms | as 6 | see the finding below |
 | 8 | U7 temperature: QT | 150 C at QT | as 6 | EN low or supply off. INP does not release it |
-| 9 | Overvoltage: UOV, REN1-3, DZE | VBUS48 above 60.1-63.3 V | EN/UVLO drops to about 0.63 V, input opens. RBY still charges VM slowly, DVM and the follower hold | **by itself, at once, because it has no hysteresis (open).** It may also release number 8: 0.63 V lies inside the 0.3-0.9 V band where U7 shuts down. **The bridge has its own trip, number 15** |
+| 9 | Overvoltage: UOV, REN1-3, DZE | VBUS48 above 60.1-63.3 V | EN/UVLO drops to about 0.63 V, input opens. RBY still charges VM slowly, DVM, DVM2 and the follower hold | **by itself, at once, because it has no hysteresis (open).** It may also release number 8: 0.63 V lies inside the 0.3-0.9 V band where U7 shuts down. **The bridge has its own trip, number 15** |
 | 10 | Plug-in: RBY, DZI, RI1, RI2, DCI | VM below 17-23 V | Q7 and Q8 stay off, or go off. RBY alone feeds VM, at most 1.7 W into a short. U6 stays off, so no logic runs: it can start only once INP is above 2.04 V, and Q7 is on from 2.0 V at the latest (`start.ts`) | by itself when VM passes 18-24 V |
-| 11 | Bus clamps DVM, DBUS | above about 60 V | conduct. Nothing is switched | by itself. A clamp that fails shorted is caught by 6, 7 and 10 |
+| 11 | Bus clamps DVM, DVM2, DBUS | above about 60 V | conduct. Nothing is switched | by itself. A clamp that fails shorted or open: see below |
 | 12 | Follower QF, DZF, DZFG | VM above about 60 V | VF stays below 60 V, the rest drops across QF | by itself |
 | 13 | 3.3 V missing | U5, U6 or VF gone | U1 stops, ENABLE falls through R3, U2 sleeps, FETs off through U2's internal resistors | back into the tripped state, see below |
 | 14 | Motor sensor wires: RW1-5, DW1, DW2 | winding touches a sensor wire | current limited to about 5 mA on the signal wire (10k) and 30 mA on the ground wire (2.0k) | by itself; the bridge does not trip |
 | 15 | Bridge overvoltage: R6-R8, ROV1, ROV2, UC4 | VM above 60.5-62.6 V, seen after about 20 us | as 1. The bridge stops feeding braking energy into VM. **No firmware needed** | as 1, once VM is below the level |
+
+## A bus clamp fails (DVM or DVM2)
+
+**Shorted.** That is a short on VM.
+
+- **The supply side switches off:** U7 opens Q7 and Q8 at 35-45 A (6), or after about 5 ms above 22 A (7). VM falls to zero, INP goes low, and Q7 stays off as long as the fault is below about 1.15k (10). Only RBY still feeds it, at most 1.7 W.
+- **It cannot be armed again while the short is there:** U6 needs VM, so U1, U2 and the latch have no supply. With USB plugged in U1 runs, but U2 has no supply and firmware does not arm below 36 V.
+- **Not covered, a part that is only half shorted:** below 22 A neither 6 nor 7 acts. That is the known order blocker (number 8, QT, up to about 1 kW). **So QT's place must also cover both clamps;** to be settled in the layout.
+- **Not switched off by anything on the board: a motor that is still turning.** It drives its short-circuit current through the FETs' body diodes into the short until it stops. The joint brakes hard meanwhile. The capacitors also empty into the short first.
+- **If the short burns itself open,** VM comes back and U7 releases (see the finding below). The board then starts tripped and could be armed with one clamp missing. After U7's latch is drawn it stays off until 48 V is taken away. **Rule: a drive that went silent is not armed again before both clamps have been checked.**
+
+**Open.** Nothing shows it. The next trip then runs on one clamp, bus 82 to 87 V. Audit's limit for that case: at most 100 V at the FETs' pins. The simulation decides whether a check for a missing clamp is needed.
+
+**At assembly both clamps are fitted by hand, not by the board maker.** On the board they sit in parallel, and a meter only ever sees the lower one.
+
+1. Each part loose: 1 mA in the blocking direction, 60.0 to 66.3 V at 25 C. Write both values down.
+2. Solder both. Then measure from each part's own metal leads, not from the pads, to VM and to GND: below 10 mOhm, four-wire.
+3. Step 2 again at every service.
 
 ## Bridge overvoltage (15): what if a part of it fails
 

@@ -142,6 +142,7 @@ wired("RV3", "V3", "GND");
   const feed = ["RJS", "RJC", "RJD", "RJI"].reduce((s, r) => s + 1 / (0.99 * ohms(r)), 1 / (0.99 * ohms("RW1")) + 1 / (0.99 * ohms("RW2"))), v3 = 59.4 * feed / (feed + load);
   fail(v3 < 3.6, `60 V on the five sensor wires lifts V3 to ${v3.toFixed(2)} V`);
 }
+for (const d of ["DVM", "DVM2"]) { wired(d, "VM", "GND"); fail(value[d] === "5.0SMDJ54A", `${d} is ${value[d]}, both bus clamps must be the same part`); }
 wired("RVF", "VM", "VMF"); wired("QF", "VFB", "VF", "VMF"); wired("CVF", "VF", "GND"); wired("R6", "VM", "BUS_MID"); wired("R7", "BUS_MID", "BUS_MON"); wired("R8", "BUS_MON", "GND");
 wired("RS2", "OA", "SUM"); wired("RS3", "OB", "SUM"); wired("RS4", "OC", "SUM"); wired("RST", "SUMT", "SUM");
 wired("RS1", "VBUS48", "VBUSF"); wired("RISCP", "VBUS48", "ISCP"); wired("RSET", "VBUS48", "CSP");
