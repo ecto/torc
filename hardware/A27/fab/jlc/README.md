@@ -169,7 +169,7 @@ Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was f
 > - **Input:** TPS48111 with a current shunt instead of the LM74502, because it detects a short circuit. Its VS and current-sense pins only tolerate -1 V, so it needs added protection against a reversed supply. Not simulated yet.
 > - **No brake on the board.** The board may then only be used on a supply with a working hardware brake sized for the whole robot's regeneration, and which reports a failed brake. The supply brake must turn on before the board's own regen taper and fault; the levels are still being agreed.
 > - **Supply must be fused; there is no fuse on the board.** Silkscreen: `12S max. Fused supply only, 20 A.` See "Supply fuse and reversed polarity" below.
-> - **Input current limit:** 17 A for up to 1 s, 10 A average over 10 s, in firmware, with the TPS48111's slow timer as backup.
+> - **Input current limit:** 17 A for up to 1 s, 10 A average over 10 s, in firmware. This is the budget for everything on one supply port, so boards that share a port must share it. Each board has the TPS48111's slow timer (about 22 A) as its own backup.
 > - A joint held up against gravity falls when the board loses power or faults. The board has no holding brake.
 
 **Earlier recommendation (superseded, kept for the analysis): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
