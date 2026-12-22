@@ -122,7 +122,7 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 9. **30 A continuous heating** and the RMS rating at the new size: not checked.
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
 11. **Motor inductance** must be measured before any motor runs at full rating.
-12. **D6:** the two BOMs name different LEDs (JLC: SK6805-EC15; the other: XL-1515RGBC-WS2812B) with different pinouts. Pick one, then check rotation and footprint against its data sheet.
+12. **D6:** three parts lists name three different LEDs: `torc-a27-bom-lcsc.csv` XL-1515RGBC-WS2812B (C48586673), `fab/jlc/torc-a27-jlc-bom.csv` SK6805-EC15 (C2890035), `fab/torc-a27-bom-circuithub.csv` IN-PI15TAT5R5G5B. The first is the newest choice, because the SK6805 needs 0.78 x VDD at its data input, more than U1 can guarantee. The footprint is drawn for the SK6805, and the pinouts differ. Settle the part, then its footprint and rotation, and make all lists agree.
 13. **Cut-off time:** see "Firmware answers". The hardware cut-off's growth simulation assumed a shunt is readable 1.6 us after its low side is commanded on. At gain 20 settling takes 1 us, 0.5 us longer than at gain 10, so it needs a rerun.
 14. **Polarity section of the README:** independent check requested, no answer yet.
 
