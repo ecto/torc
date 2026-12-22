@@ -11145,7 +11145,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Muni:A26_2512"
+			(property "Footprint" "Muni:A27_2512_BRAKE"
 				(at 0 -5.08 0)
 				(effects
 					(font
@@ -17942,7 +17942,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Muni:A26_2512"
+		(property "Footprint" "Muni:A27_2512_BRAKE"
 			(at 0 0 0)
 			(effects
 				(font

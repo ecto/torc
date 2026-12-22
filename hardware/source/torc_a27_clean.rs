@@ -1,3 +1,9 @@
+//! torc-a27 DRC cleanup: reads <in>/torc-a27.vcad + <in>/drc.json (KiCad 9 `pcb drc --format json`),
+//! drops dangling tracks/vias, trims copper slivers, unifies A24_SOD123 silk, gives R30A its own
+//! A27_2512_BRAKE footprint, re-exports the KiCad project and emits Muni.pretty + fp-lib-table.
+//! Re-run DRC on <out> and feed it back until "0 dangling" and 0 violations (6 passes from 3ff30b4).
+//! Usage: clean_a27 <in_dir> <out_dir>
+
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -463,18 +469,46 @@ fn strip_sexpr_tokens(s: &str, keys: &[&str]) -> String {
     out
 }
 
+/// Angle of the first `(at x y [a])` in `s`, plus its byte span.
+fn first_at(s: &str) -> Option<(usize, usize, Vec<f64>)> {
+    let pos = s.find("(at ")?;
+    let end = skip_sexpr(s, pos);
+    let nums = s[pos + 4..end - 1].split_whitespace().filter_map(|t| t.parse::<f64>().ok()).collect();
+    Some((pos, end, nums))
+}
+
+/// kicad_pcb stores pad angles absolute (footprint rotation folded in);
+/// a library footprint needs them relative to the footprint.
+fn relativize_pad_angle(pad: &str, fp_rot: f64) -> String {
+    if fp_rot == 0.0 { return pad.to_string(); }
+    let Some((s, e, n)) = first_at(pad) else { return pad.to_string() };
+    if n.len() < 2 { return pad.to_string(); }
+    let rel = (n.get(2).copied().unwrap_or(0.0) - fp_rot).rem_euclid(360.0);
+    let at = if rel.abs() < 1e-9 || (rel - 360.0).abs() < 1e-9 {
+        format!("(at {} {})", num(n[0]), num(n[1]))
+    } else {
+        format!("(at {} {} {})", num(n[0]), num(n[1]), num(rel))
+    };
+    format!("{}{}{}", &pad[..s], at, &pad[e..])
+}
+
 fn block_to_kicad_mod(block: &str, short: &str) -> String {
     let body = match block.find('\n') { Some(n) => &block[n + 1..], None => block };
     let b = body.as_bytes();
     let mut out = String::new();
+    let mut fp_rot = 0.0;
     let mut i = 0usize;
     while i < b.len() {
         if b[i] as char == '(' {
             let end = skip_sexpr(body, i);
             let child = &body[i..end];
             let tok: String = child[1..].chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-').collect();
+            if tok == "at" {
+                fp_rot = first_at(child).and_then(|(_, _, n)| n.get(2).copied()).unwrap_or(0.0);
+            }
             if tok == "pad" || tok.starts_with("fp_") {
-                let clean = strip_sexpr_tokens(child, &["net", "uuid", "tstamp"]);
+                let child = if tok == "pad" { relativize_pad_angle(child, fp_rot) } else { child.to_string() };
+                let clean = strip_sexpr_tokens(&child, &["net", "uuid", "tstamp"]);
                 out.push_str("  ");
                 out.push_str(clean.trim());
                 out.push('\n');

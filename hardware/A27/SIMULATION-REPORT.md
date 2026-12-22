@@ -124,6 +124,6 @@ Thermal model: via `R_th = 264.6 °C/W` (`0.20 mm` drill, `1.6 mm` PCB), `120×`
 ## DRC & Manufacturing Verification (`torc-a27b`)
 
 - **`vcad` DRC (`hardware/A27/torc-a27.vcad`):** `0` errors, `0` split nets.
-- **KiCad 9.0.3 DRC (`hardware/A27/drc.json`, with filled `In1.Cu` `GND` and `In2.Cu` `VM` zones):** **`0` errors, `0` unconnected items** (`170` non-blocking warnings).
+- **KiCad 9.0.3 DRC (`hardware/A27/drc.json`, with filled `In1.Cu` `GND` and `In2.Cu` `VM` zones, `--severity-all --schematic-parity`):** **`0` violations of any severity, `0` unconnected items, `0` schematic-parity issues.** Was `170` warnings (57 `track_dangling`, 3 `via_dangling`, 6 `copper_sliver`, 1 `silk_over_copper`, 103 `lib_footprint_issues`); cleared by `hardware/source/torc_a27_clean.rs` (iterated against KiCad DRC until idempotent) plus a project-local `Muni.pretty` + `fp-lib-table`.
 - **Gerbers & CPL (`hardware/A27/fab/`):** Regenerated from filled-zone `torc-a27.kicad_pcb` (`torc-a27-In1_Cu.g1` ~189 KB solid `GND` plane, `torc-a27-In2_Cu.g2` ~127 KB `VM` pours, Excellon PTH/NPTH drills, front-side `torc-a27-cpl.csv`).
 - **CircuitHub Rev 2 (`372967`, rev `84631`, board `140129`, 2 oz/1 oz ENIG matte black):** **`orderable: true`, `0` blockers** at qty 10 (`$2,133.05` Flexible / `$2,245.32` Standard) and qty 25 (`$3,606.32` Flexible / `$3,796.13` Standard) — **quote-only, no order submitted**.

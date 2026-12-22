@@ -1,0 +1,6 @@
+(footprint "A24_SMA" (version 20240108) (generator "vcad") (layer "F.Cu")
+  (pad "1" smd rect (at -1.79 0) (size 1.7 1.68) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "2" smd rect (at 1.79 0) (size 1.7 1.68) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (fp_line (start -2.9 -1.1) (end -2.9 1.1) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -3 -1.6) (end 3 1.6) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)
