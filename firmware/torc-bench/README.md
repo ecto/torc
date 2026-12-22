@@ -16,7 +16,7 @@ cargo run --release -- watch --log first.csv
 | `watch` | Shows what the drive reports | nothing |
 | `torque AMPS SECONDS` | Torque current for a time | yes, after you type yes |
 | `angle RECORD` | Encoder direction by hand, then two runs along a fixed angle; stores the mounting as "angle checked" if all agree. Needs a bench build | yes, after you type yes |
-| `calibrate RECORD --encoder mt6826s` or `mt6835` | The encoder's self-calibration, bridge off, while somebody turns the shaft. Takes back "angle checked" when it starts. Needs a bench build | yes, after you type yes, but nothing that turns the bridge on |
+| `calibrate RECORD --encoder mt6826s` or `mt6835`, `--gear RATIO` | The encoder's self-calibration, bridge off, while somebody turns the shaft. The ratio is motor turns per output turn, 1 without a gearbox, and only gives the speed to turn at. Takes back "angle checked" when it starts, in the file and in the board's flash. Needs a bench build | yes, after you type yes, but nothing that turns the bridge on |
 | `new RECORD` | Makes a record from a motor file, the chip's serial number and the motor's | nothing |
 | `show RECORD` | Shows a record | nothing |
 | `clear RECORD` | Takes back "angle checked" | nothing |
@@ -30,7 +30,8 @@ cargo run --release -- watch --log first.csv
   carry on.
 - Ctrl-C at a question quits.
 - If it goes silent during a calibration, the drive cancels it. It cannot cancel one
-  started by the MT6835's pin.
+  started by the MT6835's pin. Either way the bridge stays off until power-off, and the
+  board's record is void.
 - At the end, after an error, a crash or Ctrl-C it sends "off".
 - It stops when the drive reports a fault or stops reporting. It never clears faults.
 
@@ -41,6 +42,9 @@ This is not an emergency stop. Keep the supply's switch in reach.
 A record belongs to one board with one motor. `new` and `angle` ask for the serial
 number on the motor each time and show all values before writing. The file is not on
 the board until someone puts it into the flash at 0x0801F800 with the debug probe.
+
+After `calibrate` that is needed twice: the board refuses to start until it has the
+file again, then `angle` finds the mounting, and the result goes into the flash.
 
 A motor file has all of these, in any order. **It does not belong in this
 repository.** The numbers here are made up:

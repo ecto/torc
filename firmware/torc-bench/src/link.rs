@@ -5,7 +5,7 @@ use std::fmt;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use torc_a27_firmware::calibration::Progress;
+use torc_a27_firmware::calibration::{Action, Progress};
 use torc_control::{Faults, State};
 
 pub trait Bus {
@@ -205,11 +205,12 @@ impl<'a, B: Bus> Link<'a, B> {
         Err(Error::Silent)
     }
 
-    /// Ask about the encoder's calibration, or start it, and listen for 20 ms. Never
-    /// turns the bridge on. When these stop, the drive cancels what it started.
-    pub fn calibrate(&mut self, start: bool) -> Result<(), Error> {
+    /// Ask about the encoder's calibration, announce it or start it, and listen for
+    /// 20 ms. Never turns the bridge on. When these stop, the drive cancels what it
+    /// started.
+    pub fn calibrate(&mut self, action: Action) -> Result<(), Error> {
         self.seq = self.seq.wrapping_add(1);
-        self.send(frames::calibrate(self.node, self.seq, start))?;
+        self.send(frames::calibrate(self.node, self.seq, action))?;
         self.listen(Duration::from_millis(20))?;
         if self.heard() { Ok(()) } else { Err(Error::Silent) }
     }

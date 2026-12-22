@@ -34,6 +34,9 @@ const CHECKED: u32 = 0x600D_A361;
 const REPEAT: f32 = TAU / 72.0;
 const WORDS: usize = 24;
 pub const BYTES: usize = WORDS * 4;
+/// Zeros over the last 8 bytes, [`CHECKED`] and the CRC, make any record void.
+/// Flash allows only that over something already written.
+pub const VOID_AT: usize = BYTES - 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordError {
@@ -286,6 +289,22 @@ mod tests {
             let mut bad = good;
             bad[bit / 8] ^= 1 << (bit % 8);
             assert!(Record::decode(&bad).is_err(), "bit {bit}");
+        }
+    }
+
+    /// Zeros over the tail, also if the power fails on the way: then any of its set
+    /// bits may have gone to zero, but none the other way.
+    #[test]
+    fn a_voided_record_is_refused_even_halfway() {
+        let good = record().encode();
+        let tail = u64::from_le_bytes(good[VOID_AT..].try_into().unwrap());
+        let mut random = 1u64;
+        for n in 0..100_000 {
+            random = random.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let left = if n == 0 { 0 } else { tail & (random ^ random >> 31) };
+            let mut bad = good;
+            bad[VOID_AT..].copy_from_slice(&left.to_le_bytes());
+            assert!(left == tail || Record::decode(&bad).is_err(), "{left:x}");
         }
     }
 

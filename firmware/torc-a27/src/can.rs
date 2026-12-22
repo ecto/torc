@@ -13,8 +13,10 @@
 //! |--------------|-----|-------------------------------------------------------------|
 //! | 0x500 + node | in  | seq, field angle u16 [turn / 65536, electrical], current u16 [10 mA] |
 //! | 0x580 + node | out | encoder as it reads u32 [turn / 2^32], d current i16 [10 mA], d voltage i16 [10 mV] |
-//! | 0x600 + node | in  | encoder calibration: seq, 0 look or 1 start |
-//! | 0x680 + node | out | instead of 0x580 after the first 0x600: speed range, status (each 255 if the encoder does not answer), flags (1 started here, 2 bridge off until power-off) |
+//! | 0x600 + node | in  | encoder calibration: seq, 0 look, 1 start, 2 a person will start it by the pin |
+//! | 0x680 + node | out | instead of 0x580 after the first 0x600: speed range, status (each 255 if the encoder does not answer), flags (1 started here, 2 bridge off until power-off, 4 record in flash void, 8 that failed) |
+//!
+//! Nothing over CAN can write a record. 0x600 can only make it void.
 //!
 //! Numbers are little-endian. `seq` must change with every command: a host
 //! that repeats itself counts as silent.
@@ -84,7 +86,7 @@ pub fn motion(t: &Telemetry, longest_tick: u32) -> [u8; 8] {
 pub mod bench {
     use super::*;
     use core::f32::consts::TAU;
-    use crate::calibration::{Progress, Request};
+    use crate::calibration::{Action, Progress, Request};
     use torc_control::bench::FixedAngle;
 
     pub const FIXED_ID: u16 = 0x500;
@@ -104,13 +106,20 @@ pub mod bench {
 
     pub fn calibrate(data: &[u8]) -> Option<Request> {
         match *data {
-            [seq, start @ 0..=1] => Some(Request { seq, start: start == 1 }),
+            [seq, 0] => Some(Request { seq, action: Action::Look }),
+            [seq, 1] => Some(Request { seq, action: Action::Start }),
+            [seq, 2] => Some(Request { seq, action: Action::Announce }),
             _ => None,
         }
     }
 
     pub fn progress(p: &Progress) -> [u8; 8] {
-        let flags = p.started as u8 | (p.blocked as u8) << 1;
+        let voided = match p.voided {
+            None => 0,
+            Some(true) => 4,
+            Some(false) => 8,
+        };
+        let flags = p.started as u8 | (p.blocked as u8) << 1 | voided;
         [p.range.unwrap_or(255), p.status.unwrap_or(255), flags, 0, 0, 0, 0, 0]
     }
 
@@ -181,13 +190,13 @@ mod tests {
     #[cfg(feature = "bench")]
     #[test]
     fn calibration_layout() {
-        use crate::calibration::{Progress, Request};
-        assert_eq!(super::bench::calibrate(&[7, 1]), Some(Request { seq: 7, start: true }));
-        for bad in [&[7u8, 2][..], &[7], &[7, 1, 0]] {
+        use crate::calibration::{Action, Progress, Request};
+        assert_eq!(super::bench::calibrate(&[7, 1]), Some(Request { seq: 7, action: Action::Start }));
+        for bad in [&[7u8, 3][..], &[7], &[7, 1, 0]] {
             assert_eq!(super::bench::calibrate(bad), None);
         }
-        let p = Progress { range: Some(3), status: Some(1), started: true, blocked: true };
-        assert_eq!(super::bench::progress(&p)[..3], [3, 1, 3]);
+        let p = Progress { range: Some(3), status: Some(1), started: true, blocked: true, voided: Some(true) };
+        assert_eq!(super::bench::progress(&p)[..3], [3, 1, 7]);
         assert_eq!(super::bench::progress(&Progress::default())[..3], [255, 255, 0]);
     }
 }

@@ -60,8 +60,9 @@ lets them cool first. A high bus in that time is not braked.
 The last 2 KB flash page, 0x0801F800, holds one record: motor values, encoder
 mounting, the motor's own current limits, the board's voltage calibration, and
 "angle checked". [`torc_control::record`](../../crates/torc-control/src/record.rs)
-has the format. The program does not write it, and flashing the program does not
-touch it. No motor's data belongs in this repository.
+has the format. The program writes no values into it, and flashing the program does
+not touch it. A bench build can only make it void, see below. No motor's data belongs
+in this repository.
 
 The drive refuses to start if the record is missing, damaged (CRC-32), of another
 version, made for another chip, without a motor serial number, or out of range. A
@@ -71,9 +72,16 @@ it is what checks the angle.
 "Angle checked" is only given by a second run of the fixed-angle check that agrees
 with the stored mounting and with the direction a person saw when turning the shaft
 by hand. Storing a mounting clears it. **The board cannot notice a changed motor or
-encoder.** A person has to clear it then. The encoder's self-calibration through `torc-bench`
-clears it in the file, but **the board's flash keeps the old record until someone
-writes the new one**.
+encoder.** A person has to clear it then.
+
+The encoder's self-calibration shifts the angle. So before a bench build starts one,
+or as soon as it is told or sees that a person starts one by the pin, it writes zeros
+over the last 8 bytes of the record in its flash. Every build refuses the board from
+the next start on, until the debug probe writes a record again. If the zeros cannot be
+written, no calibration starts. If the power fails while they are written, the CRC no
+longer fits, or the 8 bytes cannot be read and the chip stops, with the bridge off. The
+bridge is off while this happens and stays off until power-off. `torc-bench` clears "angle checked"
+in the file as well.
 
 **Stall.** The motor's limit counts all current, also what makes no torque. So it
 also ends the peak of a joint that is held still, or that locks and swings because

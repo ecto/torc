@@ -1,6 +1,6 @@
 //! The other end of `torc_a27_firmware::can`.
 
-use torc_a27_firmware::calibration::Progress;
+use torc_a27_firmware::calibration::{Action, Progress};
 use torc_a27_firmware::can::{bench, COMMAND_ID, MOTION_ID, STATUS_ID};
 use torc_control::{Fault, Faults, State};
 
@@ -36,9 +36,14 @@ pub fn fixed_angle(node: u8, seq: u8, turn: f32, amps: f32) -> Frame {
     Frame::new(bench::FIXED_ID + node as u16, &[seq, a0, a1, c0, c1])
 }
 
-/// Ask about the encoder's calibration, or start it.
-pub fn calibrate(node: u8, seq: u8, start: bool) -> Frame {
-    Frame::new(bench::CALIBRATE_ID + node as u16, &[seq, start as u8])
+/// Ask about the encoder's calibration, announce it or start it.
+pub fn calibrate(node: u8, seq: u8, action: Action) -> Frame {
+    let action = match action {
+        Action::Look => 0,
+        Action::Start => 1,
+        Action::Announce => 2,
+    };
+    Frame::new(bench::CALIBRATE_ID + node as u16, &[seq, action])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,7 +82,12 @@ pub fn report(node: u8, frame: &Frame) -> Option<Report> {
         },
         bench::PROGRESS_ID => {
             let known = |x: u8| (x != 255).then_some(x);
-            Report::Calibration(Progress { range: known(a), status: known(b), started: c & 1 != 0, blocked: c & 2 != 0 })
+            let voided = match c & 12 {
+                0 => None,
+                4 => Some(true),
+                _ => Some(false),
+            };
+            Report::Calibration(Progress { range: known(a), status: known(b), started: c & 1 != 0, blocked: c & 2 != 0, voided })
         }
         _ => return None,
     })
@@ -148,8 +158,11 @@ mod tests {
     #[test]
     fn calibration_goes_both_ways() {
         use torc_a27_firmware::calibration::Request;
-        assert_eq!(bench::calibrate(calibrate(3, 9, true).bytes()), Some(Request { seq: 9, start: true }));
-        for p in [Progress { range: Some(3), status: Some(2), started: true, blocked: true }, Progress::default()] {
+        for action in [Action::Look, Action::Announce, Action::Start] {
+            assert_eq!(bench::calibrate(calibrate(3, 9, action).bytes()), Some(Request { seq: 9, action }));
+        }
+        let p = Progress { range: Some(3), status: Some(2), started: true, blocked: true, voided: Some(true) };
+        for p in [p, Progress { voided: Some(false), ..p }, Progress::default()] {
             assert_eq!(report(5, &Frame::new(bench::PROGRESS_ID + 5, &bench::progress(&p))), Some(Report::Calibration(p)));
         }
     }

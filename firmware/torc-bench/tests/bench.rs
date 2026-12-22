@@ -42,6 +42,9 @@ struct Board {
     fault: bool,
     calibration: Calibration,
     calibrate: Option<Request>,
+    /// Whether the record in the board's flash is void, once it was tried.
+    voided: Option<bool>,
+    flash_fails: bool,
     register_reply: Option<[u8; 3]>,
     /// The encoder's status, key and turns since it started [turns].
     status: u8,
@@ -77,6 +80,8 @@ impl Board {
             fault: false,
             calibration: Calibration::default(),
             calibrate: None,
+            voided: None,
+            flash_fails: false,
             register_reply: None,
             status: 0,
             key: 0,
@@ -146,7 +151,11 @@ impl Board {
                 self.slipped = 0.05;
             }
         }
-        let frame = self.calibration.step(self.calibrate, !self.on(), self.register_reply.take());
+        let frame = self.calibration.step(self.calibrate, !self.on(), self.voided, self.register_reply.take());
+        // As the firmware's main loop does it.
+        if !self.calibration.allows_bridge() && self.voided.is_none() {
+            self.voided = Some(!self.flash_fails);
+        }
         self.register_reply = frame.map(|f| self.register(f));
         if self.status == 1 {
             self.turned += self.hand.abs() / TAU * a27::DT;
@@ -178,6 +187,7 @@ impl Board {
             [0x30, 0x0E, _] => [0, 0, 0x35],
             [0x31, 0x13, _] => [0, 0, self.status << 6 | 0x15],
             [0x61, 0x55, key] => {
+                assert_eq!(self.voided, Some(true), "the record first");
                 self.key = key;
                 self.status = (key == 0x5E) as u8;
                 [0; 3]
@@ -442,8 +452,10 @@ const DRILL: f32 = 60.0;
 fn calibrate(wire: &Wire, encoder: Encoder) -> (Result<(), Error>, Vec<Moment>) {
     let mut moments = vec![];
     let result = steps::calibrate(&mut wire.link(), encoder, |m| {
-        if m == Moment::ConnectPin {
-            wire.0.borrow_mut().status = 1;
+        if m == Moment::CloseSwitch {
+            let mut board = wire.0.borrow_mut();
+            assert!(board.voided == Some(true) && !board.calibration.allows_bridge());
+            board.status = 1;
         }
         moments.push(m);
         Ok(())
@@ -457,7 +469,7 @@ fn the_encoder_calibrates_itself() {
     let turn = Turn(440.0, 720.0);
     for (encoder, want, key) in [
         (Encoder::Mt6826s, vec![turn, Starting, Running, Storing], 0x5E),
-        (Encoder::Mt6835, vec![turn, Starting, ConnectPin, Running, Storing], 0),
+        (Encoder::Mt6835, vec![turn, Starting, CloseSwitch, Running, Storing], 0),
     ] {
         let wire = Wire::new(|b| b.hand = DRILL);
         let (result, moments) = calibrate(&wire, encoder);
@@ -524,4 +536,37 @@ fn no_start_without_voiding_the_angle() {
     assert!(result.is_err());
     wire.0.borrow_mut().run(0.15);
     assert_eq!(wire.0.borrow().key, 0);
+}
+
+/// Nor if the board cannot make the record in its own flash void.
+#[test]
+fn no_start_if_the_board_cannot_void_its_record() {
+    for encoder in [Encoder::Mt6826s, Encoder::Mt6835] {
+        let wire = Wire::new(|b| {
+            b.hand = DRILL;
+            b.flash_fails = true;
+        });
+        let (result, moments) = calibrate(&wire, encoder);
+        assert!(result.unwrap_err().to_string().contains("Nothing was started"));
+        assert!(!moments.contains(&Moment::CloseSwitch));
+        wire.0.borrow_mut().run(0.15);
+        assert_eq!((wire.0.borrow().key, wire.0.borrow().status), (0, 0));
+    }
+}
+
+/// The program dies as it asks for the switch. Whether the person still closes it or
+/// not, the bridge stays off and the board's record is void.
+#[test]
+fn dying_at_the_switch_leaves_the_bridge_blocked() {
+    let wire = Wire::new(|b| b.hand = DRILL);
+    let result = steps::calibrate(&mut wire.link(), Encoder::Mt6835, |m| match m {
+        Moment::CloseSwitch => Err(Error::Interrupted),
+        _ => Ok(()),
+    });
+    assert!(matches!(result, Err(Error::Interrupted)));
+    wire.0.borrow_mut().run(1.0);
+    wire.0.borrow_mut().hand = 0.0;
+    assert_eq!((wire.0.borrow().voided, wire.0.borrow().status), (Some(true), 0));
+    assert!(steps::torque(&mut wire.link(), 1.0, Duration::from_millis(100)).is_err());
+    assert_eq!(wire.0.borrow().starts, 0);
 }
