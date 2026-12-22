@@ -28,7 +28,7 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 - Prices are on top of about $6 for the input protection, clamp and first 14 capacitors.
 - Outlines come from land and body checks only. Nothing is routed; expect a few mm more. The freeze detector and the larger bypass resistor are not in the fit check.
 - **Interface question for the motor side: option 4 does not fit the 60 mm round outline.** The board grows at the motor-lead edge.
-- Lower figures in options 1 and 2 allow for 17 A still arriving from the supply at turn-off.
+- Lower figures in options 1 and 2 allow for 17 A still arriving from the supply at turn-off. They used a hand limit of about 30 A; simulation later gave 32 A, so they are slightly low.
 
 ## Circuit for option 4
 
@@ -114,7 +114,17 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 1. **Freeze detector (part of option 4):** force the bridge off when any low side has not switched on for about 50 us. Not designed or simulated. Without it, the cut-off does not cover a firmware hang.
 2. **Overvoltage detector hysteresis:** it reconnects about 170 us after a trip with VM still about 6 V higher (S). No values chosen.
 3. **Short on VM at plug-in (blocker):** Q7 goes about 50 times over its safe area (S). Proposal: 2.2k from VBUS48 to VM, and INP released only once VM is above about 3 V. About 110 ms to charge, 1.2 W into a permanent short (C, scaled from a 10k run), so the resistor needs a larger package. The release circuit is not designed, and a short that appears only at a higher voltage is missed.
-4. **Supply current added at turn-off:** with 17 A still arriving, 14 capacitors allow only about 30 A (C). Simulation was requested; no result yet.
+4. **Supply current added at turn-off: simulated (S).** Highest phase current that stays under 2 V/us at 50.4 V, capacitors 35 % low, 1 uH and 40 mOhm of lead:
+
+   | Supply current | 14 capacitors | 19 capacitors |
+   |---|---|---|
+   | 0 A | 49 A | above 48 A |
+   | 10 A | 39 A | 55 A |
+   | 17 A | 32 A | 49 A |
+
+   - Rule: phase peak + supply current stays under about 49 A with 14 capacitors, about 65 A with 19. If the supply current ripples, use its peak; that ripple is not simulated.
+   - With 14 capacitors, motoring at 17 A is slightly tighter than braking (32 A against 34 A). With 19, braking stays the tighter case, so option 4's limit of about 45 A does not change.
+   - Bench check: scope VM to ground while disabling the bridge at a known supply and phase current, starting low. The slope in the first microsecond gives the real capacitance.
 5. **Bus reading within +/-1.5 %:** needs VREFINT correction plus one calibration point per board: 1.4 % with all errors added (C, firmware). VREFINT alone gives 2.4 % added up, so **the +/-2 % ranges above are not guaranteed without calibration either.** Ripple is estimated at 4-8 V peak to peak (E); averaging over a period is possible and adds about 21 us plus the wait for the next tick.
 6. **Board growth** and routing with full power copper; `POWER-COPPER.md` gate.
 7. **Reversed supply:** TVS survival against the fuse is likely but not proven. Not simulated.
@@ -140,6 +150,15 @@ Not measured on hardware; cycle counts come from a CPU emulator.
 - **Fixed bus current cap:** 5-6 % error, so 7 A means up to about 7.4 A steady, settling in roughly 0.2 ms. Overshoot is not simulated, so do not count on a port total of 24 A in the first millisecond. Reporting cap and position while disabled is possible.
 - **Zero regen limit:** the board can still brake by as much as the windings turn into heat.
 - **CAN silence:** the 0.1 s timeout is always on, the host cannot change it, and only a new motion command resets it. Firmware would prefer a stop within the limits, then low sides held on so that a loaded joint sinks slowly. That damps, it does not hold. Not built.
+
+## Simulations that were requested but never run
+
+Dropped when A27 was paused. Do not count these as checked:
+- an independent check of the hardware cut-off (the figures above come from one simulation only)
+- bus ripple and the error it causes in the bus reading
+- reversed supply, including the 5.0SMDJ58A
+- several boards on one bus with the supply brake, on the board model
+- the 2.2k plug-in bypass with its release circuit, and the freeze detector
 
 ## Picking this up again
 
