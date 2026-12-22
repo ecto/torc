@@ -48,7 +48,7 @@ Faults stay in 0x200 and 0x300. They need names in words too.
 ## The node number
 
 Every drive is node 1 today, fixed in `settings.rs`. Two of them on one bus cannot
-be told apart, and both follow the same commands. So the number, 1 to 127, moves
+be told apart, and both follow the same commands. So the number, 1 to 126, moves
 into the record, next to the motor's serial number. An update cannot change it there.
 
 **There is no default. A drive that is not sure of its number does not join the
@@ -57,17 +57,48 @@ robot then names that joint as silent.
 
 | Case | What the drive does |
 |---|---|
-| Record blank, void, damaged or made for another chip; number missing or 0 | stays off the bus until it has a valid record and restarts |
+| Record blank, void, damaged or made for another chip; number missing, 0 or 127 | stays off the bus until it has a valid record and restarts |
 | Number already in use | after every restart it first only listens, for longer than the slowest report takes. If it hears its own number from another drive, it stays off the bus until the next restart |
 | Two with one number start together | each listens for a different time, taken from its chip's serial number. The first one takes the number, the other stays off |
 | It hears its own number later, bridge off | leaves the bus as above |
-| It hears its own number later, bridge on | keeps running, because letting go could drop the robot. It reports condition 32, "number used twice", and does not arm again |
+| It hears its own number later, bridge on | keeps running, because letting go could drop the robot. It reports condition 32, "number used twice", and does not arm again, see below |
 
 - If the wrong one of two takes the number, its serial number does not match the
   list, and the robot does not move that joint.
 - The LED must show "not on the bus", because CAN cannot.
-- A bench build is the exception: it needs CAN to make the first record. It uses
-  a fixed number and must be the only drive on its bus. It never goes on a robot.
+
+**Number used twice, found while running**
+
+- **Reported at once,** then ten times a second for as long as the drive has power,
+  not only at the next check. The robot must tell a person immediately, finish
+  safely and start nothing new.
+- **Switching off and on does not clear it.** The drive writes a mark into flash,
+  next to its record. With the mark it still reports, but never arms.
+- **It clears only when a person writes the record again,** after checking the
+  number. That goes for both drives, because both saw the clash.
+- **A gap:** writing flash stops the processor for longer than one control period,
+  so the mark is written right after the bridge turns off, not before. If the power
+  goes first, the mark is missing. So the robot has to remember the clash as well,
+  and the drive listens for its number at every start anyway.
+
+## A bench build on a robot
+
+A bench build needs CAN before there is a record, so it cannot follow the rules
+above. A person could still flash one onto a robot's drive. Then it must do nothing
+there, and be recognised:
+
+1. **It does not understand the robot.** It ignores the normal command, 0x100. The
+   bench tool uses an id of its own for current commands, in the bench range
+   0x500 to 0x6FF. Without a command the bridge stays off.
+2. **It always has number 127,** which no robot drive may have and the list refuses.
+3. **It says what it is:** the top bit of byte 7 in 0x300, which exists today, and
+   "BENCH ONLY" instead of a motor serial number in 0x700.
+4. **The robot refuses it:** if it sees the bit, that text, number 127 or anything
+   from 0x500 to 0x6FF, it enables no motor on the robot and says why. The joint
+   with the wrong build is the one that is silent.
+
+1 and 2 work even if the robot's check is missing, 4 even if the drive's are. Today
+only the bit in 3 exists, and the bench build still accepts 0x100.
 
 ## What the robot must do with it
 
@@ -116,7 +147,8 @@ A suggestion. The wording and how it reaches a person belong to the robot's side
 | motor temperature unknown | "Left knee: it may still be hot, so it is limited to holding for now." |
 | trip waiting for a clear | "Left knee: it switched itself off before the restart. Look for damage or something stuck before you clear it." |
 | silent | "Left knee: no contact with its motor. Do not use the robot." |
-| number used twice | "Left knee: two motors have the same number. Do not start again until it is fixed." |
+| number used twice | "Left knee: two motors have the same number. Stop using the robot now. Switching it off and on does not fix this, it needs service." |
+| bench build found | "Left knee: this motor has test software. The robot will not start until it is replaced." |
 | other serial number | "Left knee: this is not the motor that was fitted here. It will not move until it is entered." |
 
 "Switch off" means whatever the robot's own label says it means. Cutting the power
