@@ -100,6 +100,12 @@ const sumPull = mid * (ohms("RS2") / 3) / (ohms("RS2") / 3 + ohms("RST")); // PB
   fail(got === want, `start test: ${net} at ${to.toFixed(2)} V trips ${got || "nothing"}, not ${want}`);
   fail(Object.keys(netOf).some(k => k.startsWith("U1.") && netOf[k] === (net === "SUM" ? "SUMT" : net)), `${net} does not reach U1`);
 });
+// freeze detector at start: U1 drives AH, BH, CH ahead of UG1; the timer alone must trip, each on its own output
+[["A", "UC3.16", "U1.32"], ["B", "UC3.15", "U1.31"], ["C", "UC3.14", "U1.30"]].forEach(([l, want, pin]) => {
+  const got = tripped(zero, zero, zero, 50.4, { [`T${l}`]: V3 }).join();
+  fail(got === want, `start test: ${l}H high trips ${got || "nothing"}, not ${want}`);
+  fail(netOf[pin] === `${l}H`, `${pin} does not drive ${l}H`);
+});
 for (const l of ["A", "B", "C"]) fail(ohms(`RO${l}`) >= 500, `RO${l}: U1 cannot push ${l} against the amplifier`);
 // 1.7 %: 3.3 V +/-1.5 %, resistors. 59.3 V is the highest level of a working system.
 for (const vm of [24, 59.3 * 1.017]) fail(tripped(zero, zero, zero, vm).length === 0, `overvoltage trip already at ${vm.toFixed(1)} V`);

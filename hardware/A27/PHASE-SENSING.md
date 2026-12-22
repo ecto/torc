@@ -191,6 +191,8 @@ Highest phase trip 38.5 A, sum 42.7 A, 4 us to bridge off, 2.6 us for the shunts
 | 12 | **2.08** |
 | 14 | 1.87 |
 | 16 | 1.69 |
+| 17 | Overvoltage trip level: raise VM slowly from 58 V, bridge switching without a motor, input switch's own overvoltage cut-off bypassed, 20 times | trips at 60.5 to 62.6 V, every time |
+| 18 | Input switch U7: short-circuit level, overcurrent level and time, 20 times each. Temperature trip once, by heating QT | 35 to 45 A; about 22 A for about 5 ms, both limits to be set after the simulation; about 150 C. Stays off until 48 V is taken away, once its latch is drawn |
 | **18** | **1.54** |
 
 - Peak 83-86 V. This is the turn-off slope only.
@@ -273,14 +275,14 @@ The tests above show that nothing trips by mistake. These show that everything t
 | | Test | Pass |
 |---|---|---|
 | 8 | Start and restart at 36 V, 100 times cold and 100 times at 85 C. Then ten bus dips each to 20, 12 and 5 V, 1 to 200 ms long | starts every time within 1 s. After a dip: running, or off and tripped. Never on and off by turns |
-| 9 | Trip each path once for real: freeze, sum, U2's FET monitor at 0.3 V, U7, overvoltage with firmware halted, U2 losing its supply while running | all gates stay off. **Neither a restart of U1 nor a pulse on ENABLE releases it.** U2's FET monitor alone may be released by ENABLE, that is how the chip works |
+| 9 | Trip each path once for real: freeze (while running, U1 halted), sum, U2's FET monitor at 0.3 V, U7, overvoltage with firmware halted, U2 losing its supply while running | all gates stay off. **Neither a restart of U1 nor a pulse on ENABLE releases it.** U2's FET monitor alone may be released by ENABLE, that is how the chip works |
 | 10 | False trips of U2's FET monitor at full current, board at 85 C, 10 hours | none |
 | 11 | Short in the motor wires through about 20 uH, 10 times, 50.4 V then 59.3 V | trips, board works afterwards, VM peak below 90 V, slope below 2 V/us |
 | 12 | Voltage at the INA241 inputs during dead time, at 30 A | never below -5 V |
 | 13 | Standing still with 30 A in one phase: 2.7 W in a 3 W shunt | resistor stays within its maker's derating curve at the measured board temperature. Otherwise firmware limits current or time at standstill |
-| 14 | Start test of PROTECTION.md, with UC4's supply lifted, with its fourth output lifted, with one phase output of UC1 and of UC2 lifted, **and with each of UC2's two sum outputs lifted in turn** | refuses to start every time. **Until this is passed, no motor runs on the board outside the bench** |
+| 14 | Start test of PROTECTION.md, with UC4's supply lifted, with its fourth output lifted, with one phase output of UC1 and of UC2 lifted, **with each of UC2's two sum outputs and each of UC3's three outputs lifted in turn** | refuses to start every time. **Until this is passed, no motor runs on the board outside the bench** |
 | 15 | Sum trip level, both directions, 20 times each, current into one phase that does not come back through the others | trips at 6.5 to 9.5 A, corrected for the rate. The start test only shows that this trip is alive |
-| 16 | Freeze detector, on **each of the three high-side inputs separately:** hold the input high, 20 times each | trips after 44 to 71 us, every time. The start test does not cover it |
+| 16 | **U2 with COAST set,** needed for the freeze steps of the start test: read the three current amplifiers, release the latch, hold each high-side input high | amplifiers stay at 1.65 V, the latch releases, no FET turns on, U2 reports no fault of its own, LATn falls after 55 to 73 us |
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 

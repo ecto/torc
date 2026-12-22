@@ -37,36 +37,51 @@ Added because number 9 opens the input while the motor may still be braking into
 | Step | Must happen | Otherwise |
 |---|---|---|
 | 1. ENABLE low, wait 2 ms until U2 sleeps. Try to release the latch | **it stays tripped** (LATn low): UC4 reads the sleeping amplifiers as a trip | UC4 has no supply, or its outputs are open: do not start |
-| 2. ENABLE high, wait for U2, release the latch. Then the six phase steps and the two sum steps, see below | LATn goes high; **low in each of the eight steps** | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
+| 2. ENABLE high, wait for U2, release the latch. Then the six phase steps, the two sum steps and the three freeze steps, see below | LATn goes high; **low in each of the eleven steps** | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
 | 3. PA4 as output, high for 10 us (3.3 V stands for 82 V) | **LATn goes low** | trip 15 is dead: do not start |
 | 4. PA4 back to analog, wait 0.2 ms, lock the pins **and read the lock back**, release the latch. All this before the bridge is enabled for the first time. **If a trip was remembered from before the restart, release only on the clear command** | LATn goes high, voltage reading is normal | do not start |
 
 Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Every failed step blocks the drive, and CAN names the step. A failure while running is noticed only at the next test.
 
-- **After a cleared fault without a restart** U2 is woken again, and only steps 1 and 2 are repeated. That is enough: 3 needs PA4 unlocked.
+- **After a cleared fault without a restart** U2 is woken again, and only step 1 and the plain release from step 2 are repeated. **All steps that drive a pin need unlocked pins,** so they run only after a restart of U1. A cleared fault therefore does not count as a passed start test.
 - **The lock** works once for all of port A and once for port B. Firmware locks the current inputs PA0-PA3, PA4 and PA8-PA10, then PB0, PB5, PB6, PB10, ENABLE and PB13-PB15.
 - **What the lock does not stop:** PA4 is also the output of DAC1, which can drive it even while locked as analog. Firmware never uses DAC1 and leaves its clock off. A reset of port A inside U1 removes the lock too. So it takes two mistakes instead of one.
 
-**What the start test does NOT show:**
+### What the start test does not prove
 
-| Protection | Shown at start | Rests on |
+It shows that a trip is alive, nothing more. **"Start test passed" does not mean everything works.** Tests are those in `../PHASE-SENSING.md`.
+
+| | Not proven | Bench test |
 |---|---|---|
-| Overvoltage, 15 | yes | |
-| Low-side trip, 4 | only that **at least one** of its three channels works: they share one output | bench tests 6 and 9 |
-| Phase trip, 1, the main overcurrent protection | yes, each of the six channels by itself | the exact level: bench test 4 |
-| Sum trip, 2 | yes, both directions, **but only that it is alive:** the test signal equals about 41 A, the trip is at 8 A | the level: bench test 15 |
-| **Freeze detector, 3** | **NO. Bench only, never tested at start** | bench test 16 |
+| 1 | **The exact levels.** It only shows that the trips react. The sum test, for example, uses a signal worth about 41 A, and the trip is at 8 A | phase 4, sum 15, low side 6, overvoltage 17 |
+| 2 | **That all three low-side channels work.** They share one output, so it shows only that at least one does | 6, each leg by itself |
+| 3 | **The input switch U7 and its trips** | 9 trips it once, 18 measures its levels |
+| 4 | **U2's own FET monitor** | 9 for a real trip, 10 for false trips |
+| 5 | **A real freeze while the motor runs, with the processor halted.** The start test shows each freeze channel and its time, but with the bridge off | 9 |
 
-**So "start test passed" does not mean everything works.** A freeze detector that dies later stays hidden, also over many starts.
+What dies later stays hidden until the next start test. The levels are measured on the bench once, not on every board.
 
 **How the phase and sum channels are tested (drawn 2026-12-22, agreed with firmware, not built):** ROA-ROC are 1k, COA-COC 220 pF, and the sum resistors RS2-RS4 sit on the amplifier side. After step 2, before the ADC and control loop start, U1 drives PA0, PA1 and PB0 one at a time to 3.3 V and to 0 V for 10 us, against at most 1.7 mA from the amplifier. Each time LATn must go low, then the latch is released again. **Then the sum:** PB10 high for 10 us, LATn low, release; PB10 low for 10 us, LATn low, release. It moves SUM by 0.41 V through RST. PB10 goes back to analog and is locked with port B. If a step fails, the drive does not start, and CAN names the step. A pin driven by mistake trips instead of blinding. Cost: 0.22 us more delay to the trip, about 0.3 A more at turn-off. **To be simulated:** how far the ADC's sampling charge moves the comparator inputs (firmware estimates 20 mV).
+
+**How the freeze detector is tested (approved by the coordinator 2026-12-22, no new part, not built):** its timers hang on AH, BH and CH, which U1 drives itself. After the sum steps and before the lock:
+1. U2 awake. Set COAST in its Driver Control register (bit 2: all FETs off) and read it back. All three low-side inputs stay low.
+2. Latch released, AH, BH and CH low for at least 0.5 ms, so that the timer capacitors are empty.
+3. All inputs still low: wait 150 us. **LATn must stay high.** Otherwise COAST itself causes a trip that could be taken for the freeze trip: do not start.
+4. AH high as a plain output. **LATn must go low after 55 to 73 us.** Then AH low, release the latch. The same for BH, then CH.
+5. Clear COAST and read it back. Then AH, BH and CH go back to the timer and are locked.
+
+- **Rule (coordinator): reading COAST back is part of the protection,** after setting it and after clearing it. It must not be optimised away. If a read-back is wrong, no high-side signal goes high and the drive does not start.
+- **No trip, or a time outside the window: no start,** and CAN names the phase. The window is calculated (`freeze.ts`): 63 us nominal, 56.7 to 71.2 us with every tolerance the wrong way, -10 to 125 C. Firmware adds its own reading delay. Not measured.
+- **If COAST did not work:** one high side would turn on for about 63 us, with all low sides off. That only lifts the motor to VM. Current flows only if a motor wire touches ground, and then the phase trip cuts it off.
+- **Not in the data sheet:** whether U2's current amplifiers keep working with COAST set. If not, UC4 holds the trip and the drive does not start: safe, but the test would have to change. Bench test 16.
+- **Not shown:** an open discharge diode DTA-DTC. Then the timer starts from a part-charged capacitor and trips too early while running: the motor stops, the protection is not lost.
+- If the simulation shows that UC3 is not needed and it goes, these steps go too.
 
 **Firmware's own sum check, planned, not built:** firmware adds up the three measured currents and turns the bridge off after three bad periods in a row, about 125 us. It does not work if the processor hangs. Its limit is set on the bench.
 
 **Rule (coordinator, 2026-12-22): without this start test, no motor runs on this board outside the bench.** As long as firmware does not have it, trips 4 and 15 count as unproven, because a dead one looks exactly like a working one.
 - It counts as built only when test 14 in `../PHASE-SENSING.md` is passed: UC4 made dead on purpose, and the board refuses to start.
 - Every firmware version that goes on a robot must contain it. A version without it is for the bench only.
-- **What stays hidden even with the test:** a failure during a run, until the next start.
 
 ### Repeating the start test: the drive asks, the robot decides
 
@@ -88,7 +103,7 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 - The robot is the only one that triggers the restart. A refused or missed request changes nothing in the drive except the message.
 - "Unproven" stays until a test is passed. Nobody can click it away.
 - If the test then fails, the drive stays off and names the step that failed. That is why the robot must already be sitting.
-- "Passed" means only what the table above lists. It says nothing about the freeze detector.
+- "Passed" does not cover the list "What the start test does not prove".
 - The time counts from the last passed test. A restart for another reason runs the test too and starts the count again.
 - Two separate status bits, "start test due" and "trips unproven". 24 and 48 h are agreed with firmware and the robot's side. The time counts from the last test that really ran and passed.
 
@@ -103,6 +118,8 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 - **Any of its wires may touch a phase lead.** Signals: 22k each and UJ, 2.6 mA at 60 V. Supply: DJ blocks 60 V, RJ limits a short to ground to 90 mA. **The ground wire has no limit:** a phase lead touching it is a motor short and trips number 1.
 - **Read at start only,** slowly, bridge off. It does not run on USB power alone; then the position is unknown.
 - **Missing or broken:** data rests high through U1's pull-up, checksum and status then fail. **All zeros has a valid checksum,** and an unpowered sensor can hold the line at about 1.6 V, neither high nor low (firmware's estimate). So no single check is enough. The position counts only if **all** of these hold: several readings agree, checksum valid, magnet status normal, not all zeros, motor encoder unchanged before and after, and the best fit is within firmware's limit. Any doubt means "turn count unknown".
+- **Rule (coordinator, 2026-12-22): if the sensor's drive can slip or jump teeth, a person confirms that joint's position at every start.** A jump can look like a perfect fit with the joint wrong by one or more motor turns, so no limit on the fit catches it. The resting-pose check does not count as a replacement unless someone has shown for that joint that it catches one wrong motor turn. Firmware's comparison while powered does not replace the person either: it cannot see a jump with the power off.
+- **The aim is a sensor that cannot slip:** its magnet directly on the output, locked by shape against turning at **both** joints, magnet to holder and holder to output. Glue alone does not count. Someone must be able to check the lock after assembly and in service. **How the magnet is mounted is still open.**
 - **The robot's resting pose is a cross-check, not a source.** Both must agree at start. If not, that is reported, never averaged, and "turn count unknown" stays set.
 - **Total error allowed:** half a motor turn at the joint; planned is at most a quarter of that, mounting and gear play included. **Firmware accepts a fit only up to about half the limit,** because just beyond the limit a wrong turn count can look like a good fit. To be confirmed by measuring the real error on the first joint.
 - The joint's range must stay under 360 degrees.
