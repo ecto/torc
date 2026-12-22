@@ -22,7 +22,7 @@ SECTIONS
     *(.text._RNv*7Control*);
     *(.text.TIM1_CC);
     *(.text.*compiler_builtins*mem*);
-    *(.text.__aeabi_mem*);
+    *(.text.__aeabi_memcpy*);
     . = ALIGN(8);
     __efast = .;
   } > CCM AT > FLASH

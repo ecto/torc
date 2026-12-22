@@ -163,6 +163,10 @@ scrapes, do not power it. Start with low current and low speed, and stop at any
 scraping noise. If it scrapes, test with the gearbox on. The encoder offset has to be
 measured again once the gearbox is on.
 
+**After a reset or power-off with a hot motor, wait until it has cooled** before
+commanding more than its holding current. The firmware assumes a cold motor then and
+allows the full peak again. This rule stays until the heating model covers it.
+
 **Nothing may feed energy back yet.** A turning rotor holds J x speed² / 2, and the
 bus capacitors take only about 0.06 J between 48 and 55 V (170 µF assumed). So slow
 the motor down by commanding 0 A or by disabling, and let friction stop it.
