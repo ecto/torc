@@ -25,6 +25,11 @@
 
 ## Pass 1 — Silicon Pinmux & Datasheet Pin-for-Pin Audit
 
+> **This pass covers the old parts** (`U1` STM32G431CBU6, `U3` MA730). Rechecked 2026-12-22 for the parts A27c uses, land net by land net against the datasheets:
+> - **`U1` in LQFP-48** (ST DS12589 Table 12, LQFP48 column): all 26 port signals, clock, reset, supply and ground pins match. Pins run counterclockwise from above, as the package does. Unconnected: 2-4, 6, 18, 22, 40-42.
+> - **`U3` MT6835GT** (MagnTek pin table, TSSOP-16): MISO 5, MOSI 6, SCK 7, CSN 8, VDD 9, VSS 12 match. Unconnected: 1-4, 10, 11, 13-16. Pins 4 (CAL_EN) and 13 (TEST_EN) have internal 250 kOhm pull-downs, and MagnTek's reference circuit without self-calibration leaves 4, 11 and 13 open, as here.
+> - **`J4`, `J5`:** not covered by this pass, and **mirrored**. See `fab/jlc/README.md`.
+
 - **`U1` ([STM32G431CBU6, ST DS12589 Table 12](https://www.st.com/resource/en/datasheet/stm32g431c6.pdf)):**
   - `CAN_RX` -> pin `46` (`PB8-BOOT0`, `AF9 FDCAN1_RX`) with `R15` (`10 kΩ`) pull-down to `GND` so `PB8-BOOT0` stays deterministically LOW during USB-only bring-up (also program `nSWBOOT0 = 0` at factory flash).
   - `CAN_TX` -> pin `47` (`PB9`, `AF9 FDCAN1_TX`).

@@ -30,6 +30,8 @@ Tool: `cargo run --release --manifest-path hardware/tools/Cargo.toml --bin power
 2. **J4 feed.** Even with the Q7 neck fixed, J4 reaches Q7 only through a long 2.2 mm track around the board on 1 oz In2. As drawn, this path dissipates **28.6 W at 34 A with the copper at 100 C** (21.7 W at 20 C). An independent audit of the same board got 18.1 mOhm, 27.4 W at 100 C, with a 0.05 mm grid.  A26 has a similar problem (8.9 mOhm, 13.5 W). In a robot, nerv limits each port to 10 A continuous and 20 A for 200 ms, and the XT30(2+2) itself is rated 15 A continuous, so 34 A through one connector is not a real case. At 10 A the path dissipates 2.5 W hot, still too much. Proposed target: both ports 5 mOhm or less, 10 A continuous / 20 A short (0.7 W at 10 A, hot).
 3. **Brake path (VM to R30A-C, and R30A-C to Q9).** 0.15 mm tracks and single 0.2 mm vias throughout. Electrical loss is tiny at 0.82 A total, but they are the only link. A26 has the same fault.
 
+4. **J4 and J5 are mirrored** and cannot be fitted on the top side (A26 too; A25's are wrong for its rear side). Correcting them moves both VBUS48 holes, so the input copper must be redone around the new positions. See `fab/jlc/README.md`.
+
 ## Assumptions and limits
 
 - Fill polygons, tracks, vias and pads as shipped. 2 oz outer, 1 oz inner, 20 um via plating, unfilled vias. R at 20 C; drop and loss at 100 C.

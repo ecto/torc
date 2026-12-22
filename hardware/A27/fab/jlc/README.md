@@ -78,6 +78,53 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 
 ## Open design risks and bring-up requirements (blind review, 2026-12-22)
 
+### DO NOT ORDER: J4 and J5 are mirrored
+
+The XT30PW(2+2)-M lands on A27 are the mirror image of the part, so **the connector cannot be fitted on the top side**, where the board file, CPL and quote all put it. **A26 has the same fault. A25 is wrong the other way round:** its connectors are assigned to the rear, but its holes fit the part only on the top.
+
+- **Evidence:** the Amass drawing, LCSC's land for the part and nerv's footprint all agree with each other, and both A27 lands are the opposite hand. Every IC on A25-A27, including A25's rear-side U8, has the right hand for its side in the same check, and so do A23's top-side J4 and J5. The drawing does not say which side it is viewed from, so also lay a real connector on a 1:1 print before ordering.
+- **Fix (not implemented):** top side, same body position, lands identical to nerv's (1 VBUS, 2 GND, 3 CAN_H, 4 CAN_L).
+
+| | Centre | 1 VBUS48 | 2 GND | 3 CAN_H | 4 CAN_L |
+|---|---|---|---|---|---|
+| J4 | (13.23, 25.0) | (0, -2.5) | (0, 2.5) | (-1.23, 6.35) | (-3.23, 6.35) |
+| J5 | (46.77, 35.0) | (0, 2.5) | (0, -2.5) | (1.23, -6.35) | (3.23, -6.35) |
+
+- **Effect on the layout:** TP6 must move, and the VBUS48, VM, brake, OV, BUS5 and CAN copper near the new holes must be re-laid. This belongs in the same final route as the power-copper fix.
+
+### 14S pack or wrong bench supply (12S board)
+
+Calculated for the proposed board (two 5.0SMDJ54A, 60 V follower, U7 on a floating ground), not tested. Clamp heating assumes 0.1 %/C drift and the datasheet's typical 75 C/W; neither is guaranteed.
+
+| Bus, held by the source | Clamps | U6 / U2 supply | Brake, firmware running |
+|---|---|---|---|
+| 54.6 V (full 13S) | off | normal | about 80 % duty until the energy budget is used, then held to 5.75 W average |
+| 58.8 V (full 14S) | off at 25 C; a cold, low-tolerance part settles near 0.3 W | normal, about 56 V | full on (47 W) in bursts of about 0.4 s, 5.75 W average, **for as long as the pack is connected** |
+| 60-66 V | weakest part heats until its breakdown matches the supply: up to about 125 C and 2 W | held at or below 62 V | as above |
+| above about 67 V | **weakest part passes 150 C and probably fails short** | held until then | as above |
+
+- **Bridge:** firmware faults at 56 V and will not arm, so the motor does not run on a 14S pack.
+- **Brake overheating:** the firmware budget is the only limit. Full on, each 220 Ohm, 2 W resistor takes 15.7 W at 58.8 V and lasts about half a second. The hardware watchdog covers a hung MCU: reset releases PB6 and R40 turns Q9 off. **Nothing covers Q9 failing short.**
+- **Proposed firmware fix:** with the bridge off, stop the brake once the bus has stayed above 53 V for two full energy budgets, and re-enable it only below 53 V. A bus that stays high with the bridge off is a supply, not regen.
+- **Proposed hardware fix for a supply above 60 V:** cut the input off near 62 V. The clamps protect VM, so opening the input during regen is then acceptable. The floating-ground U7 cannot do this. The TPS48111 fallback can, but only with an added voltage detector on its INP pin: it has **no overvoltage pin**. The TPS48110 has one (within 2 %), but LCSC stock is 14.
+- **Without that cut-off:** bench supplies must be set to 50.4 V or less and current-limited.
+
+### OPEN: plug-in protection
+
+Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was found for a clamp. **A27 is not orderable until this is solved** and simulated.
+
+### Bench checks before the design is trusted
+
+1. **Two-clamp sharing:** breakdown spread within one reel, current split, and heating at 60 A and 69 A pulses.
+2. **69 A hardware trip:** trips at the right current on each phase, and the bridge turns off.
+3. **Braking current:** the on-chip comparators see only current *into* the motor. Measure the peak while braking, and what limits it.
+4. **Clamp event:** bus peak with the battery disconnected and the bridge switched off at rising current. Confirm the bridge stays off.
+5. **U7 on a floating ground:** plug-in, turn-on, clamp event, and SRC never above VS. Only after the simulation passes; keep room for the TPS48111 until then.
+6. **Hot plug:** VBUS48 peak with the real cable and pack.
+7. **Brake:** Q9 drain voltage and gate level while on, off during reset and power-up, and resistor temperature at the full energy budget.
+8. **Over-voltage supply:** current-limited, 54 V to 64 V. Clamp and brake temperatures.
+9. **Connectors:** a real XT30PW(2+2)-M in J4 and J5, with + and - checked against nerv's cable.
+
 ### OPEN: VM overvoltage protection sits above the ratings of parts on VM (Cam to decide; no design change made)
 
 | Part | Pin / rail | Abs max (TI datasheet) |
@@ -146,7 +193,7 @@ The TVS datasheets guarantee a maximum clamp only at 25 C: **82.4 V at 60.7 A**.
 
 - **MCU pins:** PA2 and PA4 are TT_a pins. ST rates them to 4.0 V absolute and states that positive injection does not occur below that, so no current is injected. 4.0 V corresponds to a 100 V bus. The *operating* limit is VDD + 0.3 V (3.53 V at minimum V3, an 88 V bus), so a hot clamp event can exceed it briefly without reaching the absolute maximum. The ADC reads full scale above about 81-83 V.
 - **U7 fix, revised: no overvoltage trip, floating ground (proposal, needs simulation).** Lowering the trip does not work: the window clashes with the firmware's regen and brake steps, only just closes at the top, and needs a 62 V 2 % Zener that was not found in stock. Instead, move D8 and R16 (now 10 k) from U7's supply into its ground return, and tie OV to U7's ground. U7 then rides up with the bus: VS to its own ground stays at the Zener voltage (63 V max, limit 65 V) and SRC cannot exceed VS. Same parts, no extra area; R28/R29 go away. This is not TI's application circuit, so it must be simulated (plug-in, turn-on, clamp event) and tested on the bench.
-- **Fallback:** TPS48111 (100 V absolute maximum, drives back-to-back FETs, 10 k in LCSC stock, $2.46 at 100). It is the controller nerv uses. About +$1.8, a larger package and a new pin map.
+- **Fallback:** TPS48111 (100 V absolute maximum, drives back-to-back FETs, 10 k in LCSC stock, $2.46 at 100). It is the controller nerv uses. It has no overvoltage pin. About +$1.8, a larger package and a new pin map.
 - **What is lost either way:** U7 no longer disconnects a supply that is too high. A 14S pack or wrong charger would push current into the TVS until something fails. nerv's own 60 V cut-off covers the robot, not the bench.
 - **Battery-side clamp:** nothing protects VBUS48 today. Move the existing SMAJ58A there when the 5 kW part takes its place on VM. Its site has not been checked.
 

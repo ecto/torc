@@ -32,6 +32,8 @@ A22 and A23 have no committed KiCad project or schematic, so they were checked w
 
 DRC does not check current capacity or overlapping pours of equal priority. A27 fails the separate [power-copper check](A27/POWER-COPPER.md): do not order.
 
+**Connector hand, also not caught by DRC:** the XT30PW(2+2) lands J4 and J5 are mirrored for the side they are assigned to on **A25 (rear), A26 (top) and A27 (top)**. Do not order any of the three as they stand. Evidence and fix: [A27 notes](A27/fab/jlc/README.md).
+
 ## A0.2 and A1
 
 | Check | A0.2 | A1 |
