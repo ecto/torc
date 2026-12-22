@@ -7,7 +7,7 @@ Rust firmware for the STM32G431CB on torc A27c. The control code is
 
 ```sh
 cargo test                                                   # host
-cargo build --release --target thumbv7em-none-eabihf         # chip, no motor: blinks only
+cargo build --release --target thumbv7em-none-eabihf         # chip, no motor: only blinks
 cargo test --test netlist -- --ignored                       # pins against the board file
 ```
 
@@ -37,6 +37,10 @@ every self-check passes again. Current OUT of the motor is not seen by the
 comparators, only by the software trip (67 A) and the driver's VDS monitor.
 Firmware is not the protection against overvoltage.
 
+The brake does not work for about 1.5 s after any reset, power-on included. The
+chip cannot know how hot the brake resistors are, so it assumes the worst and
+lets them cool first. A high bus in that time is not braked.
+
 ## Timing
 
 One interrupt per 24 kHz period, started by the ADC trigger at the counter's
@@ -44,8 +48,10 @@ peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
 
 ## Before the first power-up
 
-- Option bytes: nSWBOOT0 = 0, nBOOT0 = 1. CAN_RX shares the BOOT0 pin.
-- Bench checks: encoder CRC start value, sample point and amplifier settling,
+- Option bytes: nSWBOOT0 = 0, nBOOT0 = 1, because CAN_RX shares the BOOT0 pin.
+  With any other setting the firmware refuses to run and blinks fast (about 10
+  times a second; about once a second means no motor is configured).
+- Bench checks: brake FET (Q9) drain voltage with the brake on, encoder CRC start value, sample point and amplifier settling,
   comparator noise with no filter, interrupt length (sent in the 0x300 CAN
   message), watchdog time, driver SPI rise time.
 - The pin table (`src/pins.rs`) is provisional until A27c is published. Its

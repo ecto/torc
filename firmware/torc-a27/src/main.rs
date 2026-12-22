@@ -19,14 +19,26 @@ mod chip {
         hw::start_cycle_counter(&mut core);
         let reset = hw::reset_cause();
 
+        // Wrong option bytes: CAN traffic during a reset could start the ROM
+        // bootloader. Refuse to run, and blink fast.
+        if !hw::boots_from_flash() {
+            blink(23);
+        }
+
         let drive = settings::CONFIG.and_then(|config| Drive::new(config, reset).ok());
         let Some(drive) = drive else {
-            // No usable motor configuration: the timer stays off and ENABLE low.
-            loop {
-                hw::led(hw::cycles() >> 26 & 1 == 0);
-            }
+            // No usable motor configuration.
+            blink(26);
         };
         hw::run(drive, external_clock, core)
+    }
+
+    /// Blink for ever, with the bridge timer never started and ENABLE low.
+    /// `bit` of the cycle counter sets the speed.
+    fn blink(bit: u32) -> ! {
+        loop {
+            hw::led(hw::cycles() >> bit & 1 == 0);
+        }
     }
 
     /// Turn everything off and wait for the watchdog to reset the chip.

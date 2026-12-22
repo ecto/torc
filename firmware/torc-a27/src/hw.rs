@@ -99,6 +99,11 @@ pub fn load_fast_code() {
     cortex_m::asm::isb();
 }
 
+/// See [`reg::boots_from_flash`].
+pub fn boots_from_flash() -> bool {
+    reg::boots_from_flash(FLASH.optr().read())
+}
+
 pub fn reset_cause() -> ResetCause {
     let watchdog = RCC.csr().read().iwdgrstf();
     RCC.csr().modify(|w| w.set_rmvf(true));
@@ -298,9 +303,9 @@ fn idle_duties() {
     }
 }
 
-/// TIM4 channel 1: brake chopper, same frequency as the bridge.
+/// TIM4 channel 1: brake chopper, high is on.
 fn brake_timer() {
-    TIM4.arr().write(|w| w.set_arr(reg::PERIOD_CYCLES as u16 - 1));
+    TIM4.arr().write(|w| w.set_arr((reg::BRAKE_PERIOD_CYCLES - 1) as u16));
     TIM4.ccr(0).write(|w| w.set_ccr(0));
     TIM4.ccmr_output(0).modify(|w| {
         w.set_ocm(0, tim::Ocm::PWM_MODE1);
@@ -603,7 +608,7 @@ impl Control {
         }
         self.driver_enabled = out.driver_enable;
         set(pins::DRIVER_ENABLE, out.driver_enable);
-        TIM4.ccr(0).write(|w| w.set_ccr((out.brake * reg::PERIOD_CYCLES as f32) as u16));
+        TIM4.ccr(0).write(|w| w.set_ccr(reg::brake_compare(out.brake)));
 
         // Counting up again means the duties missed their load point.
         let took = cycles().wrapping_sub(start);
@@ -653,6 +658,10 @@ impl Control {
             self.bridge_on = true;
             if !reg::tripped(TIM1.sr().read()) {
                 TIM1.bdtr().modify(|w| w.set_moe(true));
+                // A trip between the check and the write.
+                if reg::tripped(TIM1.sr().read()) {
+                    TIM1.bdtr().modify(|w| w.set_moe(false));
+                }
             }
         }
     }
@@ -793,4 +802,3 @@ fn send(id: u16, data: [u8; 8]) {
 }
 
 const _: () = assert!(settings::NODE <= can::MAX_NODE);
-const _: () = assert!(reg::PERIOD_CYCLES <= u16::MAX as u32);

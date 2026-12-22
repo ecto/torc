@@ -3,6 +3,7 @@
 
 use crate::{clock::CORE_HZ, pins::PHASE_CHANNEL};
 use stm32_metapac::adc::{regs::Jsqr, vals::Exten};
+use stm32_metapac::flash::regs::Optr;
 use stm32_metapac::spi::{regs::Cr1 as SpiCr1, vals as spi};
 use stm32_metapac::timer::{regs, vals};
 use torc_control::a27;
@@ -11,6 +12,21 @@ use torc_control::a27;
 pub const HALF_PERIOD: u16 = (CORE_HZ as f32 / (2.0 * a27::PWM_HZ)) as u16;
 /// Core cycles in one PWM period.
 pub const PERIOD_CYCLES: u32 = 2 * HALF_PERIOD as u32;
+
+/// True if the chip boots from flash whatever the CAN_RX / BOOT0 pin does:
+/// nSWBOOT0 = 0 (ignore the pin) and nBOOT0 = 1 (RM 2.6.1).
+pub fn boots_from_flash(options: Optr) -> bool {
+    !options.n_swboot0() && options.n_boot0()
+}
+
+/// Core cycles in one brake period: 4 kHz. A27c switches the brake FET through
+/// 330 Ω with edges of about 1 µs, and asks for at most 5 kHz.
+pub const BRAKE_PERIOD_CYCLES: u32 = CORE_HZ / 4_000;
+
+/// Compare value for a brake duty.
+pub fn brake_compare(duty: f32) -> u16 {
+    (duty.clamp(0.0, 1.0) * BRAKE_PERIOD_CYCLES as f32) as u16
+}
 
 /// Phase current at which the comparators trip the break [A]. Between the
 /// software trip (67 A) and the end of the amplifiers' range (70 A).
@@ -164,6 +180,25 @@ mod tests {
         assert_eq!(compare(-1.0), 0);
         assert_eq!(compare(2.0), HALF_PERIOD);
         assert_eq!(compare(f32::NAN), 0);
+    }
+
+    #[test]
+    fn only_the_production_option_bytes_pass() {
+        // Bits 26 and 27, RM 5.7.8.
+        let options = |boot0: u32, swboot0: u32| boots_from_flash(Optr(boot0 << 27 | swboot0 << 26));
+        assert!(options(1, 0));
+        assert!(!options(1, 1), "factory setting: the pin decides");
+        assert!(!options(0, 0) && !options(0, 1));
+    }
+
+    #[test]
+    fn brake_is_slow_enough_and_fits_the_timer() {
+        assert!(CORE_HZ / BRAKE_PERIOD_CYCLES <= 5_000);
+        assert!(BRAKE_PERIOD_CYCLES <= u16::MAX as u32);
+        assert_eq!(brake_compare(0.0), 0);
+        assert_eq!(brake_compare(f32::NAN), 0);
+        // Above the reload value, so fully on has no gap.
+        assert_eq!(brake_compare(1.0) as u32, BRAKE_PERIOD_CYCLES);
     }
 
     /// Bit positions from RM 29.6.20, not from the register crate.
