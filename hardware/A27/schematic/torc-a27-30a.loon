@@ -197,7 +197,7 @@
 
   ; ---------- 7. Controller, encoder, CAN, USB ----------
   [ic "U1" "STM32G431C" "STM32G431CBT6" "Muni:A30_LQFP48_ST" 7 25 #[
-    #["1" "V3"] #["2" "LATn"] #["3" "JCS"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
+    #["1" "V3"] #["2" "LATn"] #["3" "JCS"] #["4" "JDI"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
     #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["22" "SUMT"] #["23" "GND"] #["24" "V3"]
     #["25" "ENABLE"] #["26" "nFAULT"] #["27" "CL"] #["28" "BL"] #["29" "AL"] #["30" "CH"] #["31" "BH"] #["32" "AH"] #["33" "USB_DM"] #["34" "USB_DP"] #["35" "GND"] #["36" "V3"]
     #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["40" "JCLK"] #["41" "JDO"] #["42" "TRIP_ARM"] #["43" "TRIP_CLK"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
@@ -222,15 +222,15 @@
   [c "C39" "100n" 8 30 "LED5" "GND"] [d "D7" "MBR0540" sod 8 31 "LED5" "OR5"]
 
   ; ---------- 8. Temperature sensor in the motor, 10k NTC. Survives a winding touching either wire ----------
-  ; Joint output sensor: MT6701 on its own small board in the motor, read slowly at start. Its own three wires, NOT U3's bus:
+  ; Joint output sensor: MA702 beside a ring magnet, on its own small board in the motor, read slowly. Its own four wires, NOT U3's bus:
   ; a damaged cable must not take the motor encoder down. The cable runs beside the phase leads, so any wire may touch 60 V:
-  ; signals: 22k and UJ limit it to 2.6 mA. Supply: DJ blocks it, RJ limits a short to ground to 90 mA.
-  ; Supply at the sensor about 3.5 V (3.0 needed). No sensor or no 48 V: JDO rests high through U1's pull-up.
+  ; signals: 22k and UJ limit it to 2.6 mA each. The sensor board needs a Schmitt buffer: MA702's own input resistors are too strong for 22k. Supply: DJ blocks it, RJ limits a short to ground to 90 mA.
+  ; Supply at the sensor board about 3.35 to 3.7 V, so it has its own 3.3 V low-drop regulator (MA702 allows 3.0 to 3.6 V).
   [d "DJ" "BAS321 200V" d323 13 22 "JVA" "BUS5"] [two "R" "RJ" "47R 0.5W 1206" "Resistor_SMD:R_1206_3216Metric" 13 23 "JVA" "JV"]
   [pad "JP5" "joint sensor supply" pwr 13 24 "JV"] [pad "JPG" "joint sensor GND" pwr 13 25 "GND"]
-  [pad "JPS" "joint sensor CSN" pwr 13 26 "JCSX"] [pad "JPC" "joint sensor CLK" pwr 13 27 "JCLKX"] [pad "JPD" "joint sensor DO" pwr 13 28 "JDOX"]
-  [two "R" "RJS" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 29 "JCSX" "JCS"] [two "R" "RJC" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 30 "JCLKX" "JCLK"] [two "R" "RJD" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 31 "JDOX" "JDO"]
-  [ic "UJ" "USBLC6_4" "USBLC6-4SC6" "Muni:A24_SOT23_6_ST" 12 29 #[#["1" "JCS"] #["2" "GND"] #["3" "JCLK"] #["4" "JDO"] #["5" "V3"] #["6" "GND"]]]
+  [pad "JPS" "joint sensor CSN" pwr 13 26 "JCSX"] [pad "JPC" "joint sensor CLK" pwr 13 27 "JCLKX"] [pad "JPD" "joint sensor data out" pwr 13 28 "JDOX"] [pad "JPI" "joint sensor data in" pwr 13 32 "JDIX"]
+  [two "R" "RJS" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 29 "JCSX" "JCS"] [two "R" "RJC" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 30 "JCLKX" "JCLK"] [two "R" "RJD" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 31 "JDOX" "JDO"] [two "R" "RJI" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 33 "JDIX" "JDI"]
+  [ic "UJ" "USBLC6_4" "USBLC6-4SC6" "Muni:A24_SOT23_6_ST" 12 29 #[#["1" "JCS"] #["2" "GND"] #["3" "JCLK"] #["4" "JDO"] #["5" "V3"] #["6" "JDI"]]]
   [pad "WT1" "motor NTC" pwr 10 25 "WT"] [pad "WG1" "motor NTC return" pwr 10 26 "WG"]
   [two "R" "RW1" "10k 1W 2512" r25 10 27 "V3" "WT"] [r "RW2" "47k" 11 25 "WT" "WC"] [c "CW" "22n" 11 26 "WC" "GND"]
   [d "DW1" si d323 11 27 "V3" "WC"] [d "DW2" si d323 11 28 "WC" "GND"]

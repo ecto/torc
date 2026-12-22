@@ -133,8 +133,8 @@ for (const u of ["UG1", "UG2"]) for (const [a, b, y] of [["1", "2", "3"], ["4", 
   fail(netOf[`${u}.${b}`] === "LATn" && netOf[`${u}.${y}`] === `${netOf[`${u}.${a}`]}g`, `${u} gate ${y} is wired wrong`);
 wired("RE6", "ZI", "ENC"); wired("CE6", "ENC", "GND"); wired("RE7", "ENC", "ENM"); wired("DE6", "VF", "ENM"); wired("RE8", "ENM", "EN6"); wired("RE9", "EN6", "GND");
 // joint sensor: nothing of it on the motor encoder's bus, and every wire that leaves the board goes through its resistor or diode
-wired("DJ", "JVA", "BUS5"); wired("RJ", "JVA", "JV"); wired("RJS", "JCSX", "JCS"); wired("RJC", "JCLKX", "JCLK"); wired("RJD", "JDOX", "JDO"); wired("UJ", "JCS", "GND", "JCLK", "JDO", "V3", "GND");
-for (const [net, pins] of [["JCSX", "JPS.1 RJS.1"], ["JCLKX", "JPC.1 RJC.1"], ["JDOX", "JPD.1 RJD.1"], ["JV", "JP5.1 RJ.2"], ["JCS", "RJS.2 U1.3 UJ.1"], ["JCLK", "RJC.2 U1.40 UJ.3"], ["JDO", "RJD.2 U1.41 UJ.4"]])
+wired("DJ", "JVA", "BUS5"); wired("RJ", "JVA", "JV"); wired("RJS", "JCSX", "JCS"); wired("RJC", "JCLKX", "JCLK"); wired("RJD", "JDOX", "JDO"); wired("RJI", "JDIX", "JDI"); wired("UJ", "JCS", "GND", "JCLK", "JDO", "V3", "JDI");
+for (const [net, pins] of [["JCSX", "JPS.1 RJS.1"], ["JCLKX", "JPC.1 RJC.1"], ["JDOX", "JPD.1 RJD.1"], ["JV", "JP5.1 RJ.2"], ["JCS", "RJS.2 U1.3 UJ.1"], ["JCLK", "RJC.2 U1.40 UJ.3"], ["JDO", "RJD.2 U1.41 UJ.4"], ["JDIX", "JPI.1 RJI.1"], ["JDI", "RJI.2 U1.4 UJ.6"]])
   fail([...(nets[net] ?? [])].sort().join(" ") === pins, `${net} connects ${nets[net]}, expected ${pins}`);
 wired("RVF", "VM", "VMF"); wired("QF", "VFB", "VF", "VMF"); wired("CVF", "VF", "GND"); wired("R6", "VM", "BUS_MID"); wired("R7", "BUS_MID", "BUS_MON"); wired("R8", "BUS_MON", "GND");
 wired("RS2", "OA", "SUM"); wired("RS3", "OB", "SUM"); wired("RS4", "OC", "SUM"); wired("RST", "SUMT", "SUM");
