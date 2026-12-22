@@ -487,7 +487,10 @@ impl Drive {
         }
     }
 
-    /// Advance the self-check. Returns whether to clear the timer break.
+    /// Advance the self-check. Only runs with the bridge off, so on the chip it stays
+    /// in flash (`.text.standby`). Returns whether to clear the timer break.
+    #[inline(never)]
+    #[cfg_attr(target_os = "none", link_section = ".text.standby")]
     fn self_check(&mut self, raw: &RawInputs) -> bool {
         let limits = &self.config.limits;
 
@@ -544,7 +547,9 @@ impl Drive {
         false
     }
 
-    /// Start the wait, and count the fault if there was one.
+    /// Start the wait, and count the fault if there was one. In flash, as above.
+    #[inline(never)]
+    #[cfg_attr(target_os = "none", link_section = ".text.standby")]
     fn bridge_stopped(&mut self) {
         let [i_d, i_q] = self.foc.i_dq;
         let faulted = self.state == State::Faulted;
