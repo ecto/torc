@@ -43,6 +43,11 @@ Added because number 9 opens the input while the motor may still be braking into
 
 Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Step 1 shows that UC4 works as a whole, step 3 that this one channel does. A failure while running is noticed only at the next start.
 
+**Rule (coordinator, 2026-12-22): without this start test, no motor runs on this board outside the bench.** As long as firmware does not have it, trips 4 and 15 count as unproven, because a dead one looks exactly like a working one.
+- It counts as built only when test 14 in `../PHASE-SENSING.md` is passed: UC4 made dead on purpose, and the board refuses to start.
+- Every firmware version that goes on a robot must contain it. A version without it is for the bench only.
+- **What stays hidden even with the test:** a failure during a run, until the next start. Proposal: a drive in use goes through the test at least once every 24 hours. The pin lock lasts until a reset, so that means a restart of U1.
+
 ## Latch reset: the motor stays off unless firmware acts
 
 - **Every power-up and every wake-up of U2 ends tripped.** RSLA-C pull the three inputs to 0 V while U2 sleeps. The data sheet does not say what a sleeping amplifier output does, so the resistors are needed.

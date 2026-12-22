@@ -278,7 +278,7 @@ The tests above show that nothing trips by mistake. These show that everything t
 | 11 | Short in the motor wires through about 20 uH, 10 times, 50.4 V then 59.3 V | trips, board works afterwards, VM peak below 90 V, slope below 2 V/us |
 | 12 | Voltage at the INA241 inputs during dead time, at 30 A | never below -5 V |
 | 13 | Standing still with 30 A in one phase: 2.7 W in a 3 W shunt | resistor stays within its maker's derating curve at the measured board temperature. Otherwise firmware limits current or time at standstill |
-| 14 | Start test of PROTECTION.md, with UC4's supply lifted and with its fourth output lifted | refuses to start both times |
+| 14 | Start test of PROTECTION.md, with UC4's supply lifted and with its fourth output lifted | refuses to start both times. **Until this is passed, no motor runs on the board outside the bench** |
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 
