@@ -231,6 +231,8 @@
   [pad "JPS" "joint sensor CSN" pwr 13 26 "JCSX"] [pad "JPC" "joint sensor CLK" pwr 13 27 "JCLKX"] [pad "JPD" "joint sensor data out" pwr 13 28 "JDOX"] [pad "JPI" "joint sensor data in" pwr 13 32 "JDIX"]
   [two "R" "RJS" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 29 "JCSX" "JCS"] [two "R" "RJC" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 30 "JCLKX" "JCLK"] [two "R" "RJD" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 31 "JDOX" "JDO"] [two "R" "RJI" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 33 "JDIX" "JDI"]
   [ic "UJ" "USBLC6_4" "USBLC6-4SC6" "Muni:A24_SOT23_6_ST" 12 29 #[#["1" "JCS"] #["2" "GND"] #["3" "JCLK"] #["4" "JDO"] #["5" "V3"] #["6" "JDI"]]]
+  ; RV3: with 60 V on all four sensor wires about 10 mA flow into V3. This resistor and the dividers take it without counting on any chip.
+  [two "R" "RV3" "390R 1% 0805" "Muni:A1_0805_C20" 12 32 "V3" "GND"]
   [pad "WT1" "motor NTC" pwr 10 25 "WT"] [pad "WG1" "motor NTC return" pwr 10 26 "WG"]
   [two "R" "RW1" "10k 1W 2512" r25 10 27 "V3" "WT"] [r "RW2" "47k" 11 25 "WT" "WC"] [c "CW" "22n" 11 26 "WC" "GND"]
   [d "DW1" si d323 11 27 "V3" "WC"] [d "DW2" si d323 11 28 "WC" "GND"]
