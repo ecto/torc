@@ -167,6 +167,10 @@ pub struct Telemetry {
     pub temperature: Option<f32>,
     /// Mechanical speed [rad/s].
     pub speed: f32,
+    /// Last good encoder reading, before direction and offset. 2^32 is a turn.
+    pub encoder: u32,
+    /// This build can do things that only belong on a bench.
+    pub bench: bool,
     /// q current reference after every limit [A].
     pub i_q_ref: f32,
     /// Last current loop step.
@@ -185,6 +189,10 @@ pub struct Drive {
     rotor: Rotor,
     current: CurrentLoop,
     angle: AngleCheck,
+    #[cfg(feature = "bench")]
+    fixed: crate::bench::Fixed,
+    /// Last good encoder reading as a fraction of a turn, as it came.
+    encoder: u32,
     brake: Brake,
 
     /// Duties in force while the current inputs were sampled.
@@ -244,6 +252,9 @@ impl Drive {
             ),
             current: CurrentLoop::new(config.motor, config.current_bandwidth, DT),
             angle: AngleCheck::default(),
+            #[cfg(feature = "bench")]
+            fixed: Default::default(),
+            encoder: 0,
             brake: Brake::default(),
             applied: None,
             zero: [a27::CURRENT_ZERO_COUNTS; 3],
@@ -296,6 +307,8 @@ impl Drive {
             v_bus: self.v_bus,
             temperature: self.temperature,
             speed: self.rotor.speed(),
+            encoder: self.encoder,
+            bench: cfg!(feature = "bench"),
             i_q_ref: self.i_q_ref,
             foc: self.foc,
         }
@@ -318,6 +331,7 @@ impl Drive {
     /// the same inputs plus the encoder reading.
     pub fn finish(&mut self, raw: &RawInputs) -> Outputs {
         self.rotor.update(raw.encoder.ok(), a27::ENCODER_BITS);
+        self.encoder = raw.encoder.map_or(self.encoder, |r| r << (32 - a27::ENCODER_BITS));
         let new_command = self.track_command(&raw.command);
         self.hold = self.hold.saturating_sub(1);
         self.since_strike = self.since_strike.saturating_add(1);
@@ -349,6 +363,8 @@ impl Drive {
                     self.i_q_ref = 0.0;
                     self.current.reset();
                     self.angle.reset();
+                    #[cfg(feature = "bench")]
+                    self.fixed.start(&self.config.limits);
                 }
             }
             State::Running if !command.enable => self.state = State::Ready,
@@ -367,9 +383,19 @@ impl Drive {
         }
         self.last_clear = command.clear_faults;
 
+        #[cfg(feature = "bench")]
+        if self.fixed.tick(command.i_q, &self.config.limits) && self.state == State::Running {
+            self.state = State::Ready;
+            self.seen_disabled = false;
+        }
+
         let mut bridge = Bridge::Off;
         if self.state == State::Running {
             bridge = self.regulate(raw);
+        }
+        #[cfg(feature = "bench")]
+        if self.state != State::Running {
+            self.fixed.stop();
         }
         if was_running && self.state != State::Running {
             self.bridge_stopped();
@@ -404,7 +430,7 @@ impl Drive {
 
         // About the period before. Here, because the encoder is still answering
         // and the time is free.
-        if self.state == State::Running {
+        if self.state == State::Running && !self.fixed_angle() {
             let omega = self.rotor.electrical_speed();
             self.angle.update(&self.foc, &self.config.motor, omega, self.v_bus, DT);
         }
@@ -595,6 +621,20 @@ impl Drive {
         reconstruct(measured, duty)
     }
 
+    fn fixed_angle(&self) -> bool {
+        #[cfg(feature = "bench")]
+        return self.fixed.active();
+        #[cfg(not(feature = "bench"))]
+        false
+    }
+
+    /// What the host wants along a fixed angle, or `None`. Call it before every
+    /// tick. It takes effect when the bridge turns on, with an `i_q` of 0.
+    #[cfg(feature = "bench")]
+    pub fn fix_angle(&mut self, request: Option<crate::bench::FixedAngle>) {
+        self.fixed.request(request);
+    }
+
     /// Limit the reference and run the current loop.
     fn regulate(&mut self, raw: &RawInputs) -> Bridge {
         // The first period after enabling has no bridge-on samples yet.
@@ -609,7 +649,15 @@ impl Drive {
             theta_apply: self.rotor.electrical_angle(a27::ENCODER_DELAY + DT),
             omega: self.rotor.electrical_speed(),
         };
-        self.foc = self.current.step([0.0, self.i_q_ref], currents, rotor, self.v_bus);
+        let reference = [0.0, self.i_q_ref];
+        #[cfg(feature = "bench")]
+        let (reference, rotor) = if self.fixed.active() {
+            let angle = self.fixed.angle;
+            ([self.fixed.current, 0.0], RotorState { theta_sample: angle, theta_apply: angle, omega: 0.0 })
+        } else {
+            (reference, rotor)
+        };
+        self.foc = self.current.step(reference, currents, rotor, self.v_bus);
 
         let [i_d, i_q] = self.foc.i_dq;
         let alpha = DT / self.config.limits.thermal_time;

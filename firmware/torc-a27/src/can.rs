@@ -5,7 +5,14 @@
 //! |--------------|-----|-------------------------------------------------------------|
 //! | 0x100 + node | in  | flags (1 enable, 2 clear faults), seq, q current i16 [10 mA] |
 //! | 0x200 + node | out | state + checks, temperature i8 [°C], faults u16 (the lower 16 bits), bus u16 [10 mV], q current i16 [10 mA] |
-//! | 0x300 + node | out | speed f32 [rad/s], q reference i16 [10 mA], longest tick u8 [16 cycles], faults from bit 16 up u8 |
+//! | 0x300 + node | out | speed f32 [rad/s], q reference i16 [10 mA], longest tick u8 [16 cycles], faults from bit 16 up u8, its top bit set in a bench build |
+//!
+//! Bench builds only (feature `bench`):
+//!
+//! | id           | dir | bytes                                                       |
+//! |--------------|-----|-------------------------------------------------------------|
+//! | 0x500 + node | in  | seq, field angle u16 [turn / 65536, electrical], current u16 [10 mA] |
+//! | 0x580 + node | out | encoder as it reads u32 [turn / 2^32], d current i16 [10 mA], d voltage i16 [10 mV] |
 //!
 //! Numbers are little-endian. `seq` must change with every command: a host
 //! that repeats itself counts as silent.
@@ -67,7 +74,35 @@ pub fn motion(t: &Telemetry, longest_tick: u32) -> [u8; 8] {
     let [i0, i1] = centi(t.i_q_ref);
     // Rounded up, so that a tick at the limit never reads as below it.
     let ticks = longest_tick.div_ceil(16).min(u8::MAX as u32) as u8;
-    [s0, s1, s2, s3, i0, i1, ticks, (t.faults.0 >> 16) as u8]
+    let last = (t.faults.0 >> 16) as u8 | (t.bench as u8) << 7;
+    [s0, s1, s2, s3, i0, i1, ticks, last]
+}
+
+#[cfg(feature = "bench")]
+pub mod bench {
+    use super::*;
+    use core::f32::consts::TAU;
+    use torc_control::bench::FixedAngle;
+
+    pub const FIXED_ID: u16 = 0x500;
+    pub const ENCODER_ID: u16 = 0x580;
+
+    /// Decode a request for current along a fixed angle.
+    pub fn fixed_angle(data: &[u8]) -> Option<FixedAngle> {
+        let &[seq, a0, a1, c0, c1] = data else { return None };
+        Some(FixedAngle {
+            seq: seq as u32,
+            angle: u16::from_le_bytes([a0, a1]) as f32 / 65_536.0 * TAU,
+            current: u16::from_le_bytes([c0, c1]) as f32 * 0.01,
+        })
+    }
+
+    pub fn encoder(t: &Telemetry) -> [u8; 8] {
+        let [e0, e1, e2, e3] = t.encoder.to_le_bytes();
+        let [i0, i1] = centi(t.foc.i_dq[0]);
+        let [v0, v1] = centi(t.foc.v_dq[0]);
+        [e0, e1, e2, e3, i0, i1, v0, v1]
+    }
 }
 
 #[cfg(test)]
@@ -111,8 +146,18 @@ mod tests {
         assert_eq!(status(&t), [3 | 1 << 2, 25, watchdog[0], watchdog[1], v0, v1, i0, i1]);
         t.temperature = None;
         assert_eq!(status(&t)[1] as i8, i8::MIN);
-        assert_eq!(motion(&t, 1_000_000)[6..], [0xFF, 0]);
+        let bench = (cfg!(feature = "bench") as u8) << 7;
+        assert_eq!(motion(&t, 1_000_000)[6..], [0xFF, bench]);
         t.faults.insert(torc_control::Fault::WrongAngle);
-        assert_eq!(motion(&t, 3333)[6..], [209, 2]);
+        assert_eq!(motion(&t, 3333)[6..], [209, 2 | bench]);
+    }
+
+    #[cfg(feature = "bench")]
+    #[test]
+    fn fixed_angle_decodes() {
+        let f = super::bench::fixed_angle(&[9, 0, 0x40, 200, 0]).unwrap();
+        assert_eq!(f.seq, 9);
+        assert!((f.angle - core::f32::consts::FRAC_PI_2).abs() < 1e-6 && (f.current - 2.0).abs() < 1e-6);
+        assert!(super::bench::fixed_angle(&[9, 0, 0x40, 200]).is_none());
     }
 }

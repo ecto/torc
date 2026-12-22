@@ -19,6 +19,8 @@ use torc_control::{
 
 static COMMAND: Mutex<Cell<Command>> =
     Mutex::new(Cell::new(Command { seq: 0, enable: false, clear_faults: false, i_q: 0.0 }));
+#[cfg(feature = "bench")]
+static FIXED: Mutex<Cell<Option<torc_control::bench::FixedAngle>>> = Mutex::new(Cell::new(None));
 static REPORT_WANTED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 static REPORT: Mutex<Cell<Option<(Telemetry, u32)>>> = Mutex::new(Cell::new(None));
 /// PWM periods completed. The watchdog is only fed while this moves.
@@ -423,11 +425,18 @@ fn can_bus() {
         w.set_ntseg2(can::SEGMENT_2 as u8 - 1);
         w.set_nsjw(can::SEGMENT_2 as u8 - 1);
     });
-    // One filter: our command identifier, exactly, into FIFO 0. Drop the rest.
-    let id = (can::COMMAND_ID + settings::NODE as u16) as u32;
-    FDCANRAM1.flssa(0).write_value(0b10 << 30 | 0b001 << 27 | id << 16 | 0x7FF);
+    // One filter per identifier we take, exactly, into FIFO 0. Drop the rest.
+    let filters = [
+        can::COMMAND_ID,
+        #[cfg(feature = "bench")]
+        can::bench::FIXED_ID,
+    ];
+    for (n, id) in filters.into_iter().enumerate() {
+        let id = (id + settings::NODE as u16) as u32;
+        FDCANRAM1.flssa(n).write_value(0b10 << 30 | 0b001 << 27 | id << 16 | 0x7FF);
+    }
     can.rxgfc().write(|w| {
-        w.set_lss(1);
+        w.set_lss(filters.len() as u8);
         w.set_lse(0);
         w.set_anfs(fdcan::Anfs::REJECT);
         w.set_anfe(fdcan::Anfe::REJECT);
@@ -666,6 +675,8 @@ impl Control {
             overrun: self.overrun || !sampled || gap > reg::PERIOD_CYCLES * 3 / 2,
             command,
         };
+        #[cfg(feature = "bench")]
+        self.drive.fix_angle(free(|cs| FIXED.borrow(cs).get()));
         self.drive.prepare(&raw);
         raw.encoder = finish_encoder();
         let out = self.drive.finish(&raw);
@@ -840,6 +851,9 @@ fn main_loop(external_clock: bool) -> ! {
                 if external_clock {
                     send(can::STATUS_ID, can::status(&telemetry));
                     send(can::MOTION_ID, can::motion(&telemetry, longest));
+                    // The three transmit buffers are just enough.
+                    #[cfg(feature = "bench")]
+                    send(can::bench::ENCODER_ID, can::bench::encoder(&telemetry));
                 }
             }
         }
@@ -863,7 +877,16 @@ fn receive() {
     let word = |n| FDCANRAM1.rxfifo0(slot * BUFFER_WORDS + n).read();
     let length = (word(1) >> 16 & 0xF) as usize;
     let data = word(2).to_le_bytes();
+    #[cfg(feature = "bench")]
+    let id = (word(0) >> 18 & 0x7FF) as u16;
     can.rxfa(0).write(|w| w.set_fai(slot as u8));
+    #[cfg(feature = "bench")]
+    if id == can::bench::FIXED_ID + settings::NODE as u16 {
+        if let Some(request) = data.get(..length).and_then(can::bench::fixed_angle) {
+            free(|cs| FIXED.borrow(cs).set(Some(request)));
+        }
+        return;
+    }
     if let Some(command) = data.get(..length).and_then(can::command) {
         free(|cs| COMMAND.borrow(cs).set(command));
     }
