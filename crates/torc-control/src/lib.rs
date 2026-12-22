@@ -42,8 +42,9 @@ pub mod current;
 pub mod drive;
 pub mod fault;
 pub mod mounting;
+pub mod record;
 pub mod rotor;
 
-pub use config::{Config, ConfigError, Limits};
+pub use config::{Config, ConfigError, Limits, MotorLimit};
 pub use drive::{Bridge, Checks, Command, Drive, EncoderError, Outputs, RawInputs, ResetCause, State, Telemetry};
 pub use fault::{Fault, Faults};

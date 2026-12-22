@@ -32,7 +32,7 @@ pub mod pid;
 pub mod svm;
 
 /// Motor electrical parameters.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MotorParams {
     /// Number of pole pairs.
     pub pole_pairs: u8,

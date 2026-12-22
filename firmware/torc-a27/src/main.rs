@@ -27,9 +27,11 @@ mod chip {
             blink(23);
         }
 
-        let drive = settings::CONFIG.and_then(|config| Drive::new(config, reset).ok());
+        let drive = settings::config(&hw::record(), hw::chip_id())
+            .ok()
+            .and_then(|config| Drive::new(config, reset).ok());
         let Some(mut drive) = drive else {
-            // No usable motor configuration.
+            // No usable motor data for this board.
             blink(26);
         };
         if hw::was_locked_out() {

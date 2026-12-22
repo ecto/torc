@@ -21,6 +21,8 @@ fn config() -> Config {
         current_bandwidth: TAU * 1000.0,
         current_slew: 50_000.0,
         speed_trip: 450.0,
+        motor_limit: MotorLimit { hold: 60.0, peak: 60.0, seconds: 1.0 },
+        bus_scale: 1.0,
         limits: Limits::a27_12s(),
     }
 }
@@ -405,6 +407,70 @@ fn reference_is_capped_then_folds_back() {
     assert!((39.0..42.5).contains(&i), "after folding back: {i}");
 }
 
+/// A winding that takes far less than the board.
+fn small_motor() -> Config {
+    let motor_limit = MotorLimit { hold: 5.0, peak: 20.0, seconds: 3.0 };
+    Config { motor_limit, ..config() }
+}
+
+/// Current in the winding, whatever its direction [A].
+fn amplitude(rig: &Rig) -> f32 {
+    let [d, q] = rig.drive.telemetry().foc.i_dq;
+    d.hypot(q)
+}
+
+/// Joint held still against its load: the motor's own limit ends the peak in
+/// time and leaves what the winding takes for ever.
+#[test]
+fn a_stalled_motor_keeps_only_its_holding_current() {
+    let mut rig = Rig::with(small_motor(), ResetCause::Normal);
+    rig.motor.inertia = 1e6;
+    rig.run(0.3);
+    rig.rest(6.0);
+    rig.start(60.0);
+    rig.run(2.7);
+    assert!((amplitude(&rig) - 20.0).abs() < 0.3, "{}", amplitude(&rig));
+    rig.run(0.4);
+    assert!(amplitude(&rig) < 19.5, "still {} A after the time is up", amplitude(&rig));
+    rig.run(10.0);
+    let i = amplitude(&rig);
+    println!("stalled for 13 s: {i:.2} A");
+    assert!((4.8..5.8).contains(&i), "{i}");
+    assert!(rig.bridge_on());
+}
+
+/// The same for the joint that locks and swings because its encoder is wrong,
+/// which nothing else ends. Its current is not all torque current.
+#[test]
+fn a_locked_and_swinging_motor_keeps_only_its_holding_current() {
+    for (mount, swapped) in [(REVERSED, false), (RIGHT, true)] {
+        let mut rig = Rig::with(small_motor(), ResetCause::Normal);
+        rig.mount = mount;
+        rig.swapped = swapped;
+        rig.motor.theta_mech = 0.31;
+        rig.run(0.3);
+        rig.rest(6.0);
+        rig.start(60.0);
+        rig.run(13.0);
+        let mut squares = 0.0;
+        for _ in 0..2400 {
+            rig.tick();
+            squares += rig.motor.i_abc.iter().map(|i| i * i).sum::<f32>() * 2.0 / 3.0;
+        }
+        let rms = (squares / 2400.0).sqrt();
+        println!("swinging for 13 s: {rms:.2} A");
+        assert!(rms < 5.8, "{rms}");
+        assert!(rig.bridge_on());
+    }
+}
+
+#[test]
+fn bus_reading_is_calibrated() {
+    let mut rig = Rig::with(Config { bus_scale: 1.02, ..config() }, ResetCause::Normal);
+    rig.run(0.01);
+    assert!((rig.drive.telemetry().v_bus - 48.96).abs() < 0.03);
+}
+
 #[test]
 fn heat_reduces_current() {
     let mut rig = Rig::ready();
@@ -659,7 +725,7 @@ fn watchdog_reset_needs_a_clear() {
 #[test]
 fn unsafe_configurations_are_rejected() {
     type Spoil = fn(&mut Config);
-    let cases: [(Spoil, ConfigError); 11] = [
+    let cases: [(Spoil, ConfigError); 17] = [
         (|c| c.motor.pole_pairs = 0, ConfigError::Motor),
         (|c| c.motor.phase_resistance = f32::NAN, ConfigError::Motor),
         (|c| c.current_bandwidth = 1e6, ConfigError::Loop),
@@ -671,6 +737,12 @@ fn unsafe_configurations_are_rejected() {
         (|c| c.limits.temperature = (100.0, 85.0), ConfigError::Temperature),
         (|c| c.speed_trip = f32::NAN, ConfigError::Speed),
         (|c| c.speed_trip = 470.0, ConfigError::Speed),
+        (|c| c.motor_limit.hold = 0.0, ConfigError::MotorLimit),
+        (|c| c.motor_limit.hold = f32::NAN, ConfigError::MotorLimit),
+        (|c| c.motor_limit.peak = 1.0, ConfigError::MotorLimit),
+        (|c| c.motor_limit.seconds = 0.0, ConfigError::MotorLimit),
+        (|c| c.bus_scale = 1.06, ConfigError::Calibration),
+        (|c| c.bus_scale = f32::NAN, ConfigError::Calibration),
     ];
     for (n, (spoil, want)) in cases.into_iter().enumerate() {
         let mut cfg = config();

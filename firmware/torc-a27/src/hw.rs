@@ -12,7 +12,7 @@ use stm32_metapac::{
     FDCAN1, FDCANRAM1, FLASH, GPIOA, GPIOB, GPIOF, IWDG, PWR, RCC, SPI1, SYSCFG, TAMP, TIM1, TIM3, TIM4,
 };
 use torc_control::{
-    Bridge, Command, Drive, EncoderError, Fault, RawInputs, ResetCause, Telemetry,
+    record::BYTES, Bridge, Command, Drive, EncoderError, Fault, RawInputs, ResetCause, Telemetry,
 };
 
 // ---------------------------------------------------------------- shared state
@@ -161,6 +161,21 @@ pub fn was_locked_out() -> bool {
 /// See [`reg::boots_from_flash`].
 pub fn boots_from_flash() -> bool {
     reg::boots_from_flash(FLASH.optr().read())
+}
+
+/// What is in the flash page for motor and board data, see `memory.x`.
+pub fn record() -> [u8; BYTES] {
+    extern "C" {
+        static _record: [u8; BYTES];
+    }
+    // SAFETY: `memory.x` puts it in flash, and nothing writes there.
+    unsafe { core::ptr::read_volatile(&raw const _record) }
+}
+
+/// The chip's own serial number (RM0440, 96-bit unique device ID).
+pub fn chip_id() -> [u32; 3] {
+    // SAFETY: readable, aligned, never changes.
+    unsafe { core::ptr::read_volatile(0x1FFF_7590 as *const [u32; 3]) }
 }
 
 pub fn reset_cause() -> ResetCause {

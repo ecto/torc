@@ -203,6 +203,10 @@ pub struct Drive {
     /// Running average of current squared [A²]. Only updated while running, so it
     /// does not cool while the bridge is off. That errs on the safe side.
     heat: f32,
+    /// The same for the motor, which has its own limit and time constant.
+    motor_heat: f32,
+    /// Share of the difference that the motor's average takes on per tick.
+    motor_alpha: f32,
 
     v_bus: f32,
     bus_reference: f32,
@@ -231,6 +235,8 @@ pub struct Drive {
 }
 
 impl Drive {
+    #[inline(never)]
+    #[cfg_attr(target_os = "none", link_section = ".text.setup")]
     pub fn new(config: Config, reset: ResetCause) -> Result<Self, ConfigError> {
         config.validate()?;
         let mut faults = Faults::NONE;
@@ -261,6 +267,8 @@ impl Drive {
             i_q_ref: 0.0,
             foc: FocState::default(),
             heat: 0.0,
+            motor_heat: 0.0,
+            motor_alpha: DT / config.motor_limit.time_constant(),
             v_bus: 0.0,
             bus_reference: 0.0,
             bus_settled: 0,
@@ -419,13 +427,13 @@ impl Drive {
     /// `raw.encoder`, which it ignores. Lets a board use the time in which the
     /// encoder is still answering.
     pub fn prepare(&mut self, raw: &RawInputs) {
-        self.v_bus = a27::bus_voltage(raw.bus);
+        self.v_bus = self.config.bus_scale * a27::bus_voltage(raw.bus);
         let count = |n: u32, bad: bool| if bad { n.saturating_add(1) } else { 0 };
         self.over_voltage = count(self.over_voltage, self.v_bus >= self.config.limits.bus_over);
         self.under_voltage = count(self.under_voltage, self.v_bus <= self.config.limits.bus_under);
         let apart = raw
             .battery
-            .is_some_and(|b| (a27::bus_voltage(b) - self.v_bus).abs() > INPUT_MATCH);
+            .is_some_and(|b| (self.config.bus_scale * a27::bus_voltage(b) - self.v_bus).abs() > INPUT_MATCH);
         self.input_open = count(self.input_open, apart);
 
         // About the period before. Here, because the encoder is still answering
@@ -661,7 +669,9 @@ impl Drive {
 
         let [i_d, i_q] = self.foc.i_dq;
         let alpha = DT / self.config.limits.thermal_time;
-        self.heat += alpha * (i_d * i_d + i_q * i_q - self.heat);
+        let squared = i_d * i_d + i_q * i_q;
+        self.heat += alpha * (squared - self.heat);
+        self.motor_heat += self.motor_alpha * (squared - self.motor_heat);
 
         let duty = self.foc.duty_abc;
         if !duty.iter().all(|d| (0.0..=1.0).contains(d)) {
@@ -672,7 +682,7 @@ impl Drive {
         Bridge::On { duty, unsampled: highest(duty) }
     }
 
-    /// Apply the peak, I²t, temperature and regeneration limits.
+    /// Apply the peak, I²t, motor, temperature and regeneration limits.
     fn limit_current(&self, wanted: f32) -> f32 {
         let limits = &self.config.limits;
         /// 1 below `band.0`, 0 above `band.1`, linear between.
@@ -681,10 +691,13 @@ impl Drive {
         }
 
         // Peak current until the I² average nears continuous², then fold back.
-        let full = limits.current_continuous * limits.current_continuous;
-        let headroom = taper(self.heat, (0.8 * full, full));
-        let mut limit = limits.current_continuous
-            + (limits.current_peak - limits.current_continuous) * headroom;
+        let fold = |heat: f32, continuous: f32, peak: f32| {
+            let full = continuous * continuous;
+            continuous + (peak - continuous) * taper(heat, (0.8 * full, full))
+        };
+        let motor = &self.config.motor_limit;
+        let mut limit = fold(self.heat, limits.current_continuous, limits.current_peak)
+            .min(fold(self.motor_heat, motor.hold, motor.peak));
 
         // A missing sensor is a fault, handled before this runs.
         limit *= taper(self.temperature.unwrap_or(f32::MAX), limits.temperature);

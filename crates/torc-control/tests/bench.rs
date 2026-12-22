@@ -24,6 +24,8 @@ fn config() -> Config {
         current_bandwidth: 3000.0,
         current_slew: 20_000.0,
         speed_trip: 400.0,
+        motor_limit: MotorLimit { hold: 60.0, peak: 60.0, seconds: 1.0 },
+        bus_scale: 1.0,
         limits: Limits::a27_12s(),
     }
 }

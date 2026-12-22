@@ -7,14 +7,14 @@ Rust firmware for the STM32G431CB on torc A27c. The control code is
 
 ```sh
 cargo test                                                   # host
-cargo build --release --target thumbv7em-none-eabihf         # chip, no motor: only blinks
+cargo build --release --target thumbv7em-none-eabihf         # chip
 cargo test --test netlist -- --ignored                       # pins against the board file
 ```
 
 | Feature | Effect |
 |---|---|
-| (none) | No motor is configured (`src/settings.rs`), so the bridge timer never starts |
-| `example-motor` | Made-up motor, so that everything gets compiled. Never run a motor with it |
+| (none) | Motor and board data come from their own flash page. Without a valid record the bridge timer never starts |
+| `example-motor` | Made-up motor instead of the record, for simulation. Never run a motor with it |
 | `bench` | Bench only: current along a fixed angle, at most 3 A for 10 s, to find how the encoder is mounted. Visible in CAN frame 0x300. A normal build cannot be switched into it. Also low limits: arms from 26 V, overvoltage at 52 V, and a peak current of 2 A, or `TORC_BENCH_AMPS=1` to `30` when building |
 | `internal-clock` | Ignore Y1. The drive will not arm and CAN stays silent |
 
@@ -55,6 +55,29 @@ The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.
 
+## Motor and board data
+
+The last 2 KB flash page, 0x0801F800, holds one record: motor values, encoder
+mounting, the motor's own current limits, the board's voltage calibration, and
+"angle checked". [`torc_control::record`](../../crates/torc-control/src/record.rs)
+has the format. The program does not write it, and flashing the program does not
+touch it. No motor's data belongs in this repository.
+
+The drive refuses to start if the record is missing, damaged (CRC-32), of another
+version, made for another chip, without a motor serial number, or out of range. A
+normal build also refuses without "angle checked"; a bench build does not, because
+it is what checks the angle.
+
+"Angle checked" is only given by a second run of the fixed-angle check that agrees
+with the stored mounting and with the direction a person saw when turning the shaft
+by hand. Storing a mounting clears it. **The board cannot notice a changed motor or
+encoder.** A person has to clear it then, and after the encoder calibrated itself.
+
+**Stall.** The motor's limit counts all current, also what makes no torque. So it
+also ends the peak of a joint that is held still, or that locks and swings because
+its encoder is wrong. The bridge stays on with the holding current. It starts cold
+after a reset, so a reset gives a hot motor a new peak.
+
 ## Timing
 
 One interrupt per 24 kHz period, started by the ADC trigger at the counter's
@@ -66,7 +89,7 @@ peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
 |---|---|
 | Blinking blue, about once a second | Running, no faults |
 | Steady yellow | A fault, or stuck in start-up |
-| Blinking yellow, about once a second | No motor configured, bridge timer never started |
+| Blinking yellow, about once a second | No usable motor data for this board, bridge timer never started |
 | Blinking yellow, about 10 times a second | Wrong option bytes, refuses to run |
 | Dark | No firmware, or no 5 V: the debug port's 3.3 V does not power the LED |
 | Steady blue | The firmware has stopped. The LED keeps its last colour |
