@@ -129,7 +129,7 @@ Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was f
 
 ### First power-up
 
-1. With nothing connected to the board, check polarity at the mated plug with a meter: + is the chamfered contact.
+1. With nothing connected to the board, check polarity at the plug with a meter. **The chamfered end is -. + is the power contact farthest from the two signal contacts.** Check it against the + and - marks on the connector too, and stop if they disagree.
 2. Use a bench supply set to 48 V with its **current limit at 1 A**, no motor connected. Do not connect a battery yet.
 3. If the supply goes into current limit or the voltage stays near zero, switch off at once and check polarity again.
 4. Only then use a fused battery.
