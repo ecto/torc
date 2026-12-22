@@ -57,7 +57,10 @@ mod tests {
         let first = on(2.0).iter().take_while(|&&d| d > 0.0).count() as f32 * a27::DT;
         assert!(first < 0.5, "{first} s");
         let long = on(60.0);
-        let mean = long.iter().sum::<f64>() / long.len() as f64;
+        // Whole on-off cycles only: from one start to the last.
+        let starts = || (1..long.len()).filter(|&n| long[n] > 0.0 && long[n - 1] == 0.0);
+        let cycles = &long[starts().next().unwrap()..starts().last().unwrap()];
+        let mean = cycles.iter().sum::<f64>() / cycles.len() as f64;
         assert!(mean > 0.12 && mean <= 0.14, "{mean}");
     }
 
