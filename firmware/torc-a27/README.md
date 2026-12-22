@@ -37,6 +37,9 @@ every self-check passes again. Current OUT of the motor is not seen by the
 comparators, only by the software trip (67 A) and the driver's VDS monitor.
 Firmware is not the protection against overvoltage.
 
+Phase current is checked first, about 3 µs after the sample, and turns the bridge
+off at once. Worst cases and other open questions: [NOTES.md](NOTES.md).
+
 Every shutdown at high current dumps the motor's energy into the bus clamp. So
 the drive waits 5 s after one, and after every reset, before it accepts a clear
 or arms again. The third fault that stops a running bridge, each within 60 s of
@@ -51,9 +54,6 @@ lets them cool first. A high bus in that time is not braked.
 
 One interrupt per 24 kHz period, started by the ADC trigger at the counter's
 peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
-
-Phase current is checked first, about 3 µs after the sample, and turns the bridge
-off at once. Worst cases and other open questions: [NOTES.md](NOTES.md).
 
 ## Before the first power-up
 
