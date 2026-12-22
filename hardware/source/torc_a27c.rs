@@ -339,11 +339,26 @@ fn conflicts(pcb: &Pcb, net: &str, rippable: &BTreeSet<String>, clr: f64) -> BTr
 }
 
 fn add_route(pcb: &mut Pcb, nets: &[String], opts: &RouteOptions) {
-    let r = route_all_with_opts(pcb, pcb.rules.default_rules.trace_width, nets, opts);
+    add_route_w(pcb, pcb.rules.default_rules.trace_width, nets, opts)
+}
+
+fn add_route_w(pcb: &mut Pcb, width: f64, nets: &[String], opts: &RouteOptions) {
+    let r = route_all_with_opts(pcb, width, nets, opts);
     let source = Some(CopperSource::Autoroute);
     let vias: Vec<Via> = r.vias.iter().map(|v| v.to_board_via(pcb, source)).collect();
     pcb.vias.extend(vias);
     pcb.traces.extend(r.traces.into_iter().map(|x| Trace { net: x.net, start: x.start, end: x.end, width: x.width, layer: x.layer, source }));
+}
+
+/// Plane copper with no pad and no pour (scraps the rip left behind) connects nothing: drop it, or it
+/// counts as an open net the router can never close.
+fn drop_scraps(pcb: &mut Pcb, planes: &[&str]) {
+    for net in planes {
+        for i in net_copper_islands(pcb, net).iter().filter(|i| i.pours == 0 && i.pads.is_empty()) {
+            pcb.traces.retain(|t| t.net != *net || !i.traces.iter().any(|o| o == t));
+            pcb.vias.retain(|v| v.net != *net || !i.vias.iter().any(|o| o == v));
+        }
+    }
 }
 
 /// Plane pads left without a path to their pour get an off-pad via + short stub (ring search
@@ -457,10 +472,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // R37-R39/C48: battery-side sense. 60 V -> 2.4 V, 100 V -> 4.0 V (PA2 abs max, powered or not);
     // C48 with 9.6 k gives ~1 ms, which swallows hot-plug ringing.
     let mut fresh: BTreeSet<String> = BTreeSet::new();
-    for n in ["OSC_IN", "VBAT_MID", "VBAT_MON"] {
+    for n in ["OSC_IN", "VBAT_MID", "VBAT_MON", "BRK_B"] {
         pcb.nets.push(Net { id: n.into(), name: n.into() });
     }
+    // U9: Q9 (FH1510GS) has no RDS(on) limit below VGS 4.5 V, so a 3.3 V pin cannot drive it in spec.
+    // A 5 V TTL-input buffer on BUS5 (4.91 V min: Vfb 0.788, 1 % R23/R24) gives >= 4.81 V at the gate.
+    // Pin 1 is OE (low = on); a 74AHCT1G32 has the same pinout with a second input there.
+    {
+        let mut f = pcb.footprints.iter().find(|f| f.reference == "U5").unwrap().clone();
+        f.reference = "U9".into();
+        f.value = "SN74AHCT1G125DBVR".into();
+        f.position = Vec2::new(45.3, 40.4);
+        f.rotation = 0.0;
+        for p in f.pads.iter_mut() {
+            p.net = Some(match p.number.as_str() { "1" | "3" => "GND", "2" => "BRK_O", "4" => "BRK_B", _ => "BUS5" }.into());
+        }
+        pcb.footprints.push(f);
+        let mut c = sheet.components.iter().find(|c| c.reference == "U5").unwrap().clone();
+        c.reference = "U9".into();
+        c.value = "SN74AHCT1G125DBVR".into();
+        c.position = Vec2::new(c.position.x + 400.0, c.position.y - 40.0);
+        sheet.components.push(c);
+        fresh.insert("U9".into());
+        let r31 = pcb.footprints.iter_mut().find(|f| f.reference == "R31").unwrap();
+        r31.pads.iter_mut().find(|p| p.number == "1").unwrap().net = Some("BRK_B".into());
+    }
     for (r, donor, value, n1, n2, x, y) in [
+        ("C49", "C14", "100n 50V", "BUS5", "GND", 47.6, 39.8),
+        ("R40", "R32", "100k", "BRK_O", "GND", 43.4, 41.8),
         ("C47", "C14", "100n 50V", "V3", "GND", 36.65, 44.6),
         ("R37", "R7", "120k 0.1%", "VBUS48", "VBAT_MID", 42.4, 36.3),
         ("R38", "R7", "120k 0.1%", "VBAT_MID", "VBAT_MON", 36.9, 39.1),
@@ -506,7 +545,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         changed.insert("Y1".into());
     }
     // Same-footprint value changes from the blind BOM review (U4 +-58V CAN, D6 VIH 0.5*VDD).
-    for (r, v) in [("U4", "TJA1051T/3/1J"), ("D6", "XL-1515RGBC-WS2812B"), ("R6", "120k 0.1%"), ("R7", "120k 0.1%"), ("R8", "10k 0.1%")] {
+    for (r, v) in [("U4", "TJA1051T/3/1J"), ("D6", "XL-1515RGBC-WS2812B"), ("R6", "120k 0.1%"), ("R7", "120k 0.1%"), ("R8", "10k 0.1%"), ("R31", "330R")] {
         pcb.footprints.iter_mut().find(|f| f.reference == r).unwrap().value = v.to_string();
         sheet.components.iter_mut().find(|c| c.reference == r).unwrap().value = v.to_string();
     }
@@ -632,6 +671,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fp.rotation = nrot;
         changed.insert(fp.reference.clone());
     }
+    {
+        let u9 = pcb.footprints.iter().find(|f| f.reference == "U9").unwrap();
+        let (hx, hy) = if (u9.rotation.rem_euclid(180.0) - 90.0).abs() < 1.0 { (1.45, 0.8) } else { (0.8, 1.45) };
+        let body = Bx { x0: u9.position.x - hx, y0: u9.position.y - hy, x1: u9.position.x + hx, y1: u9.position.y + hy };
+        if let Some(f) = pcb.footprints.iter().find(|f| f.reference != "U9" && !is_art(f) && f.pads.iter().any(|p| on_fcu(p) && pad_bx(f, p).hit(&body))) {
+            panic!("{} sits under U9", f.reference);
+        }
+    }
     for (r, a, b, ra, rb) in &moves {
         eprintln!("nudged {r}: ({:.2},{:.2}) r{ra} -> ({:.2},{:.2}) r{rb}", a.x, a.y, b.x, b.y);
     }
@@ -695,6 +742,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut iv = vkeep.iter();
     pcb.vias.retain(|_| *iv.next().unwrap());
+    // Brake drain is re-laid at 0.4 mm below (it was 0.15 mm signal track end to end).
+    pcb.traces.retain(|t| t.net != "BRK_D");
+    pcb.vias.retain(|v| v.net != "BRK_D");
     eprintln!("nets touched by rip: {:?}", touched);
     let pruned = prune_dangling(&mut pcb, &touched);
     eprintln!(
@@ -769,6 +819,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     eprintln!("U3.12 GND strap: hard DRC={}, reaches plane={}", hard_errors(&pcb).len(), reaches_pour(&pcb, "GND", Vec2::new(30.325, 27.165)));
     escape_planes(&mut pcb, &planes);
+    drop_scraps(&mut pcb, &planes);
     open = open_nets(&pcb);
     // Zero via-in-pad (A27 rule): every SMD land is a no-via keepout while the router runs.
     // Q7 drain to the 2.4 mm VBUS48 trunks: the old board used one 0.15 mm track and one via for the
@@ -802,6 +853,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect();
     pcb.keepouts.extend(pad_keepouts);
+    // Brake path first, while the board is emptiest: BRK_D at 0.4 mm (outer layers if possible), and a
+    // 0.5 mm stub + via from each R30 VM land to the plane.
+    for layers in [vec![In1Cu, In2Cu], vec![In1Cu]] {
+        let mut t = pcb.clone();
+        let o = RouteOptions { no_route_layers: layers.clone(), ..opts.clone() };
+        add_route_w(&mut t, 0.4, &["BRK_D".to_string()], &o);
+        let isl = net_copper_islands(&t, "BRK_D").iter().filter(|i| !i.pads.is_empty()).count();
+        let min = t.traces.iter().filter(|x| x.net == "BRK_D").map(|x| x.width).fold(f64::MAX, f64::min);
+        let bad = hard_errors(&t).len();
+        eprintln!("BRK_D at 0.4 mm avoiding {layers:?}: islands={isl}, narrowest={min}, hard DRC={bad}");
+        if isl == 1 && bad == 0 {
+            pcb = t;
+            break;
+        }
+    }
+    for r in ["R30A", "R30B", "R30C"] {
+        let f = pcb.footprints.iter().find(|f| f.reference == r).unwrap().clone();
+        let b = pad_bx(&f, f.pads.iter().find(|p| p.net.as_deref() == Some("VM")).unwrap());
+        let c = Vec2::new((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
+        let mut sites: Vec<(f64, Vec2)> = vec![];
+        for i in -40..=40 {
+            for j in -40..=40 {
+                let q = Vec2::new(c.x + i as f64 * 0.1, c.y + j as f64 * 0.1);
+                if b.dpt(q) > vd / 2.0 + 0.05 && b.dpt(q) < 1.5 {
+                    sites.push((b.dpt(q), q));
+                }
+            }
+        }
+        sites.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let base = hard_errors(&pcb).len();
+        let ok = sites.iter().find_map(|(_, q)| {
+            // Cheap clearance screen before the full DRC.
+            let start = Vec2::new(q.x.clamp(b.x0 + 0.3, b.x1 - 0.3), q.y.clamp(b.y0 + 0.3, b.y1 - 0.3));
+            let near = pcb.traces.iter().filter(|t| t.net != "VM").any(|t| {
+                dseg_seg(*q, *q, t.start, t.end) < vd / 2.0 + clr + t.width / 2.0 || (t.layer == FCu && dseg_seg(start, *q, t.start, t.end) < 0.25 + clr + t.width / 2.0)
+            }) || pcb.vias.iter().any(|v| dpt_seg(v.position, start, *q) < 0.25 + clr + v.diameter / 2.0)
+                || pcb.footprints.iter().filter(|g| !is_art(g)).any(|g| g.pads.iter().any(|p| on_fcu(p) && !(g.reference == r && p.net.as_deref() == Some("VM")) && dseg_box(start, *q, &pad_bx(g, p)) < 0.25 + clr));
+            if near {
+                return None;
+            }
+            let mut t = pcb.clone();
+            t.traces.push(Trace { net: "VM".into(), start, end: *q, width: 0.5, layer: FCu, source: Some(CopperSource::Manual) });
+            t.vias.push(Via { position: *q, diameter: vd, drill: vdr, start_layer: FCu, end_layer: BCu, net: "VM".into(), via_type: Some(ViaType::Through), source: Some(CopperSource::Manual) });
+            (hard_errors(&t).len() <= base && reaches_pour(&t, "VM", c)).then_some((t, *q))
+        });
+        match ok {
+            Some((t, q)) => {
+                pcb = t;
+                eprintln!("{r} VM stub 0.5 mm -> via ({:.2},{:.2})", q.x, q.y);
+            }
+            None => eprintln!("{r} VM stub FAILED"),
+        }
+    }
+    open = open_nets(&pcb);
     // Targeted rip-up. Seed board: one full pass. Then repeatedly take a stuck net, route it as if
     // the other rippable nets were absent, rip only the nets that path really crosses, re-route
     // those, and keep the result unless it is worse. Several seeds run side by side.
@@ -845,6 +950,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut cur = pcb.clone();
         add_route(&mut cur, &order, &o);
         escape_planes(&mut cur, &planes);
+        drop_scraps(&mut cur, &planes);
         let mut cs = score(&cur);
         let mut best = (cs, cur.clone());
         eprintln!("[{seed}] start score={cs} {:?}", gaps(&cur));
@@ -889,6 +995,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 add_route(&mut t, &again, &o);
             }
             escape_planes(&mut t, &planes);
+            drop_scraps(&mut t, &planes);
             let ts = score(&t);
             // Equal scores are accepted (plateau walk); one step worse now and then.
             if ts <= cs || (ts <= best.0 + 100 && rand(10) == 0) {

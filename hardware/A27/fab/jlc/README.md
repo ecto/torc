@@ -91,24 +91,28 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 - The brake (3× 220 Ω, about 49 W at 60 V, about 6% long-run duty) depends on firmware. With the MCU halted or in reset it does nothing.
 - `SIMULATION-REPORT.md` pass 4 calls an 82.8 V hard-plug peak a PASS against the 100 V FETs only. That peak exceeds U6 (70 V) and U2 VM (80 V), so the PASS should not be relied on.
 
-**Recommendation for Cam (2026-12-22): rate the board 12S and protect in two stages. No firmware in the protection path. Not implemented; needs approval.**
+**Recommendation for Cam (updated 2026-12-22): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
 
-1. **Bus clamp:** replace D4 (SMAJ58A, 400 W) with a 5 kW 5.0SMDJ51A in SMC. Its rated clamp is 82.4 V at about 60 A, so the bus stays under the 100 V FETs and capacitors and U2's 102 V VDRAIN/SHx limit, with about 17 V to spare. The present SMAJ58A is rated for only 4.3 A; at 60 A it is far outside its rating and does not clamp usefully.
-2. **Local supply for the weak parts:** feed U6 VIN and U2 VM (not VDRAIN) through a 100 V N-FET source follower with its gate held by a 60 V Zener (D8's part, already on the BOM), a 100 k resistor and a gate-source Zener. Those pins then stay below about 60 V while the bus is at 82 V.
+Worst case used: all bridge FETs turn off at 60 A peak with the battery disconnected, so 60 A flows into VM. Bus capacitors are ignored (they only help). Clamp voltages are datasheet maximum at 25 C, interpolated between breakdown and rated current. At about 100 C add roughly 6 V (typical TVS drift).
 
-| | Today (SMAJ58A) | 5 kW TVS only | Recommended (TVS + follower) |
-|---|---|---|---|
-| Bus at 60 A peak | not limited | <= 82.4 V | <= 82.4 V |
-| FETs / caps, 100 V | not protected | OK | OK |
-| U2 VM, 80 V | not protected | **exceeded** | OK, <= ~60 V |
-| U6, 70 V | not protected | **exceeded** | OK, <= ~60 V |
-| Added parts | - | swap 1 | swap 1, add 4 small |
-| Added cost, estimate | - | ~$0.30 | ~$0.50 |
-| Added area, estimate | - | ~35 mm2 | ~65 mm2 |
+| | A: today | B: 5 kW TVS | **C: B + 60 V supply for U6/U2** | D: C + hardware brake |
+|---|---|---|---|---|
+| Change | SMAJ58A | D4 -> 5.0SMDJ51A | + FET follower, 60 V + 10 V Zener, R, C | + comparator into U9 (as OR gate) |
+| Bus at 60 A, 25 C / hot | not limited | 82 / 88 V | 82 / 88 V | 82 / 88 V |
+| FETs and bus caps, 100 V; U2 VDRAIN/SHx, 102 V | fail | OK | OK | OK |
+| U2 VM, 80 V max | fail | **fail** | OK, <= 62 V | OK, <= 62 V |
+| U6 VIN, 70 V max | fail | **fail** | OK, <= 62 V | OK, <= 62 V |
+| Works with MCU dead | no | bus only | **yes** | yes, brake too |
+| Added parts cost at 100 | - | $0.19 | **$0.36** | ~$0.70 (est.) |
+| Added area (est.) | - | ~35 mm2 | **~70 mm2** | ~95 mm2 |
 
-- **Energy:** stored winding energy is 0.75 x L x Ipk^2 (three-phase, L per phase). At 60 A peak and an *assumed* 100 uH that is 0.27 J. The ~90 uF nominal on VM alone would let 50.4 V rise to about 92 V, or about 120 V if DC bias halves it. A 5 kW (10/1000 us) TVS handles several joules in a single pulse. L must be confirmed per motor.
+- **Parts for C, LCSC stock 2026-12-22:** 5.0SMDJ51A, Liown C2990373 (2,438; $0.23) or LGE C49009620 (1,825). Follower TM05N10MI, 100 V SOT-23, C7422777 (3,000; $0.06; on-resistance specified at 4.5 V). 60 V Zener as D8. 10 V gate Zener BZX384-B10 C118044. Costs exclude JLC per-part loading fees.
+- **Why not a smaller TVS at 60 A:** SMCJ51A (1.5 kW) extrapolates to about 128 V and SMDJ51A (3 kW) to about 95 V, about 102 V hot. Two SMDJ51A in parallel match the 5 kW part but cost and occupy more.
+- **Energy:** 0.75 x L x Ipk^2 = 0.27 J at 60 A and an *assumed* 100 uH per phase. The TVS is rated for several joules per pulse at 25 C. Measure L for each motor.
+- **The brake is not the clamp.** Three 220 Ohm resistors take only about 1.2 A at 82 V, against 60 A. The U9 gate fix makes the brake dependable for slow regen, but it changes no clamp figure above.
+- **Why not D now:** a hardware brake has no time limit, and the resistors survive full-on for only about 0.5 s. U9's footprint keeps the option open: a 74AHCT1G32 fits it, but pin 1 must then be cut from GND.
+- **Follower:** drops about 2-3 V in normal use (U2 VM and U6 stay in range at 12S; U2 allows VM separate from VDRAIN). Heat is about 0.2 W at an estimated 70 mA. Pulse SOA still to be checked before layout.
 - **What it does not cover:** a motor that keeps being driven mechanically, with back-EMF above the clamp. No TVS absorbs continuous regen. That needs a speed limit for the motor/pack combination, or a larger brake.
-- **Still to check before approval:** 5.0SMDJ51A stock at JLC (my search could not confirm it), follower FET choice, SOA and heating at the U6 + U2 current (~0.15 A assumed), and U2 behaviour with VM below VDRAIN.
 - **Related fault, U7:** its SRC pin may not exceed VS. VS is clamped at 60 V by D8 while SRC follows the pack until the OV trip (up to 69.3 V). At 12S this does not arise in normal use; it does if the bus rises with the input FETs on. A 12S OV trip near 56-58 V reduces the exposure.
 - **14S:** not supported. With 0.1 % dividers and VREFINT correction the worst-case bus reading is still about +/-1.2 V at 60 V (dividers 0.58 %, VREFINT temperature drift 0.62 %, calibration and ageing ~0.15 %, ADC errors ~0.65 % *assumed*, since ST gives no guaranteed maximum at our conditions). A full 14S pack (58.8 V) and the 60.60 V minimum OV trip are 1.8 V apart; two-sided error needs 2.4 V.
 
@@ -119,6 +123,17 @@ Earlier list of options, for reference (which can be combined):
 3. **Hardware comparator on the brake gate:** works without the MCU. Adds back the comparator A27 removed.
 4. **Bigger TVS (SMBJ/SMCJ58A):** lower dynamic resistance, so a lower clamp at the same current, but breakdown alone can reach about 71 V. Cannot protect U6 by itself.
 5. **Limit to 12S (50.4 V) with a 51 V TVS and lower OV trip:** more margin, but SMAJ51A still clamps near 82 V at rated current. Reduces the risk, does not close it.
+
+### Brake gate drive: U9 added (A27c)
+
+Q9 (FH1510GS) specifies on-resistance only at VGS 10 V (10 mOhm max) and 4.5 V (13 mOhm max), with a 2.5 V maximum threshold. Earlier revisions drove it from a 3.3 V pin, so no datasheet limit covered it. It probably worked; "MNA-verified" in `SIMULATION-REPORT.md` was a model, not a guarantee.
+
+- **Fix:** U9 (SN74AHCT1G125, 5 V supply from BUS5, TTL input) between PB6 and R31. No 100 V FET specified at 2.5 V or 3.3 V was found in stock.
+- **Gate voltage, worst case:** BUS5 >= 4.91 V (Vfb 0.788 V, 1 % divider), U9 drops <= 0.1 V at the R32 load: **>= 4.81 V**, over -40 to 125 C. BUS5 max is 5.24 V (U9 limit 5.5 V).
+- **Input, worst case:** U9 needs 2.0 V. PB6 gives at least 2.8 V with V3 at its 3.23 V minimum.
+- **On-state:** 13 mOhm max at 25 C, about 26 mOhm hot (x2 assumed). At 1.18 A (82.4 V clamp, resistors 5 % low): 31 mV, 0.04 W.
+- **Off by default:** R40 holds U9's input low while the MCU is in reset; R32 holds the gate low while BUS5 is off.
+- **Firmware:** R31 is now 330 Ohm, so edges take about 1 us. Keep brake PWM at or below about 5 kHz (about 0.2 W switching loss at 5 kHz).
 
 ### Production programming: BOOT0 option bytes (required)
 
