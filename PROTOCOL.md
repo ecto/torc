@@ -148,7 +148,7 @@ is cut cannot drive its gate driver, and FETs default to high-impedance (off).
 ## CAN (torc A27)
 
 DRAFT. Rev A27 has no Ethernet. It talks to its host over CAN: classic frames,
-1 Mbit/s, 11-bit identifiers, node numbers 0 to 127. Numbers are little-endian.
+1 Mbit/s, 11-bit identifiers, node numbers 1 to 126. Numbers are little-endian.
 Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 
 | ID | Direction | Name | Rate | State |
@@ -164,8 +164,9 @@ Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 The bytes of Command, Status and Motion are described in
 `firmware/torc-a27/src/can.rs`.
 
-A bench build also uses 0x500 + node (host → drive) and 0x580 + node (drive →
-host), described in the same place. A normal build ignores them.
+A bench build is always node 127. It ignores Command and takes its own from 0x500
+to 0x6FF, described in the same place. A normal build ignores those. **Nothing else
+may use 0x500 to 0x6FF or node 127, and a bench build must not go on a robot.**
 
 ### Limits
 

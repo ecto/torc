@@ -5,7 +5,10 @@ use torc_control::{Config, Limits, MotorLimit};
 use torc_foc::MotorParams;
 
 /// CAN node number.
+#[cfg(not(feature = "bench"))]
 pub const NODE: u8 = 1;
+#[cfg(feature = "bench")]
+pub const NODE: u8 = crate::can::bench::NODE;
 
 /// The motor and board data from its own flash page, for the chip it runs on.
 /// There is no default: without it the firmware blinks and never touches the

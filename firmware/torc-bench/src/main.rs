@@ -35,7 +35,8 @@ mod app {
         /// CAN interface, up at 1 Mbit/s
         #[arg(long, default_value = "can0")]
         can: String,
-        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(0..=127))]
+        /// A bench build is always 127
+        #[arg(long, default_value_t = torc_a27_firmware::can::bench::NODE, value_parser = clap::value_parser!(u8).range(1..=127))]
         node: u8,
         /// Write every frame, both ways, to this new CSV file
         #[arg(long)]
@@ -211,6 +212,9 @@ mod app {
     fn state<B: Bus>(link: &mut Link<B>) -> Result<(), Error> {
         link.find()?;
         println!("{}", line(link.view()));
+        if link.view().bench {
+            println!("BENCH BUILD. Never put this board on a robot like this: flash the normal build first.");
+        }
         Ok(())
     }
 
