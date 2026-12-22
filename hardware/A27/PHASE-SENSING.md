@@ -191,9 +191,6 @@ Highest phase trip 38.5 A, sum 42.7 A, 4 us to bridge off, 2.6 us for the shunts
 | 12 | **2.08** |
 | 14 | 1.87 |
 | 16 | 1.69 |
-| 17 | Overvoltage trip level: raise VM slowly from 58 V, bridge switching without a motor, input switch's own overvoltage cut-off bypassed, 20 times | trips at 60.5 to 62.6 V, every time |
-| 18 | Input switch U7: short-circuit level, overcurrent level and time, 20 times each. Temperature trip once, by heating QT | 35 to 45 A; about 22 A for about 5 ms, both limits to be set after the simulation; about 150 C. Stays off until 48 V is taken away, once its latch is drawn |
-| 19 | torc without supply, 60 V on one, two, then all four joint sensor wires, then those four and the winding sensor's wire, 10 s each, also while 48 V is switched on and off | V3 never above 3.6 V, all six gates stay below 0.5 V, latch tripped once V3 is up, board works afterwards |
 | **18** | **1.54** |
 
 - Peak 83-86 V. This is the turn-off slope only.
@@ -284,6 +281,10 @@ The tests above show that nothing trips by mistake. These show that everything t
 | 14 | Start test of PROTECTION.md, with UC4's supply lifted, with its fourth output lifted, with one phase output of UC1 and of UC2 lifted, **with each of UC2's two sum outputs and each of UC3's three outputs lifted in turn** | refuses to start every time. **Until this is passed, no motor runs on the board outside the bench** |
 | 15 | Sum trip level, both directions, 20 times each, current into one phase that does not come back through the others | corrected for the rate: **7 to 9 A is good, 6.5 to 9.5 A needs a look, outside is a fail.** Calculated 8.0 A, 7.4 to 8.7 A with tolerances (audit). The start test only shows that this trip is alive |
 | 16 | **U2 with COAST set,** needed for the freeze steps of the start test: read the three current amplifiers, release the latch, hold each high-side input high | amplifiers stay at 1.65 V, the latch releases, no FET turns on, U2 reports no fault of its own, LATn falls after 55 to 73 us |
+| 17 | Overvoltage trip level: raise VM slowly from 58 V, bridge switching without a motor, input switch's own overvoltage cut-off bypassed, 20 times | trips at 60.5 to 62.6 V, every time |
+| 18 | Input switch U7: short-circuit level, overcurrent level and time, 20 times each. Temperature trip once, by heating QT | 35 to 45 A; about 22 A for about 5 ms, both limits to be set after the simulation; about 150 C. Stays off until 48 V is taken away, once its latch is drawn |
+| 19 | torc without supply, 60 V on one, two, then all four joint sensor wires, then those four and the winding sensor's wire, 10 s each, also while 48 V is switched on and off | V3 never above 3.6 V, all six gates stay below 0.5 V, latch tripped once V3 is up, board works afterwards |
+| 20 | **RV3 in place** (audit), on every new board and at every service: supply off, all cables off, wait until V3 is at 0 V, ohmmeter from V3 to ground, both ways round. Nobody would notice an open RV3, and then nothing holds V3 down if the sensor wires touch 60 V | about 195 ohm (calculated, resistors only). Without RV3 about 1.7 kohm, less if the chips conduct. Note the first good board's value; **more than 10 % above it is a fail** |
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 
