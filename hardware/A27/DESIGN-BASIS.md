@@ -38,7 +38,7 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 
 - **Bus (VM):** twenty-six (was nineteen) 10 uF 100 V X7S 1210 (Samsung CL32Y106KCV6PNE, C22380050) and one 5.0SMDJ54A clamp. At 45 A turn-off, 14 capacitors, hot, highest-voltage part (S): 88 V on VM, 3.65 kW. About 4.5 kW is available hot (E, from typical curves).
 - **U2 VM and U6:** on a 60 V follower rail, because their limits are 80 and 70 V.
-- **Input:** TPS48111 (C17558994), 1 mOhm shunt, ISCP 2.1k (35-45 A), IWRN 53.6k and RSET 100 ohm (about 22 A), TMR 330 nF with 100k (about 5 ms, latches off).
+- **Input:** TPS48111 (C17558994), 1 mOhm shunt, ISCP 2.1k (35-45 A), IWRN 53.6k and RSET 100 ohm (about 22 A), TMR 330 nF with 100k (about 5 ms). **It latches off only while VM stays up; otherwise it tries again after about half a second,** see `schematic/PROTECTION.md`.
 - **Input gate:** PD straight to PGATE, PU through 150k, BST 220 nF, R18 47k, C35 100 nF to GND, 15 V Zener from PGATE to PSRC.
 - **Input clamps:** 5.0SMDJ58A (not found in stock; the 5.0SMDJ54A is proposed instead, not simulated) and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
 - **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below. **Wiring, new:** it pulls down a node ENK between 100k from VBUS48 and 10k / 10k to GND, with a 5.1 V Zener; the middle of the two 10k feeds EN/UVLO. Its lowest output is about 1.25 V, too high to switch EN or INP off directly, so EN gets half of it. Normal turn-on is then at about 14 V.
@@ -184,13 +184,13 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
    | 85 C | 112-126 C | 22-28.5 A peak | 136-168 C | 15-19.5 A |
    About 19 W of loss at 30 A peak (E). U1 (STM32G431CBT6) is limited to 105 C junction. At about 0.2 W (E) and 58 K/W that allows about 93 C next to it; the 85 C ambient figure applies at maximum dissipation only. J6 is rated to 85 C, Y1 to 105 C, U3 to 125 C, U4 to 150 C. The 125 C grade in the same package (CBT3) was out of stock everywhere checked on 2026-12-22; the LQFP-64 version (STM32G431RBT3) had about 660 at LCSC. **Design target: housing at most 70 C.** Working limits at standstill: 15 A without a time limit, 30 A for 2 s from rest, then reduced gradually. The same after a long 15 A hold is a goal, not a requirement. Both are unproven; if the heating curves do not allow them, current or time gets lower and the 125 C junction limit stays; from 80 C reduce, do not stop. **Firmware today refuses to arm at 85 C on the NTC and cuts current to zero at 100 C, so the drive would not start at an 85 C housing.** Nothing protects a motor standing still at 30 A yet; a heating model per phase is planned and needs simulated or measured heating curves.
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
-11. **Motor inductance** must be measured before any motor runs at full rating.
+11. **Motor inductance** must be measured before any motor runs at full rating. **Its inductance at 30 A, hot, is measured before 30 A are allowed.**
 12. **D6:** three parts lists name three different LEDs: `torc-a27-bom-lcsc.csv` XL-1515RGBC-WS2812B (C48586673), `fab/jlc/torc-a27-jlc-bom.csv` SK6805-EC15 (C2890035), `fab/torc-a27-bom-circuithub.csv` IN-PI15TAT5R5G5B. The first is the newest choice, because the SK6805 needs 0.78 x VDD at its data input, more than U1 can guarantee. The footprint is drawn for the SK6805, and the pinouts differ. Settle the part, then its footprint and rotation, and make all lists agree.
 13. **Cut-off time:** settling from 1.6 to 2.6 us changes the turn-off current by 0.2 A at most (S). An independent simulation is requested.
 14. **Polarity section of the README:** independent check requested, no answer yet.
 
 15. **What firmware needs from the board:**
-    - Latch pulls nFAULT low (open drain), state on PC13. ENABLE low clears it, but only once the trip condition is gone. **After every wake-up of U2 it is set, because U2's sleeping amplifiers look like a trip. Firmware clears it with one ENABLE pulse, 5 to 40 us low, after the wake time.**
+    - Latch pulls nFAULT low (open drain), state on PC13. **It is set after every power-up and wake-up. Firmware releases it with PB5 high and a rising edge on PB6, only once the trip condition is gone.** ENABLE does not touch it. See `schematic/PROTECTION.md`.
     - Gate buffer: outputs low at power-up and while U1 is in reset. See item 19.
     - Filter between amplifiers and U1: none at first, up to 1 us if the bench needs it.
     - A VM test pad with a GND pad beside it, reachable with the cover off, for one calibration reading per board with a 0.1 % meter. Part of the list in item 20.

@@ -27,13 +27,13 @@
 | UC4, new TLV9024 | one threshold, RL7 **8.06k** over RL8 **1.96k**: 0.646 V | low-side trip at 50 A nominal, about 45-55 A (C). **Trips when the signal falls below it** |
 | UC3, freeze detector | **stays for now** | if the simulation shows it is not needed, UC3 takes over UC4's job and UC4 goes |
 | B1-B26 | **26 stay** | 18 only after the ripple simulation |
-| ADC pins | the same three | no change of U1's pins |
+| ADC pins | the same three | two new outputs on U1, PB5 and PB6, release the latch |
 
 - A sensor's zero is read before each start with the bridge off, as today.
 - **Corrected 2026-12-22: the low-side threshold was upside down here** (2.65 V). Current from the bridge to ground pulls U2's output down (DRV8353 data sheet, equation 3). At 2.65 V a short through a half bridge would never have tripped it.
 - At 1 mOhm the shunt's own inductance weighs three times as much against its resistance as at 3 mOhm. The low-side comparators therefore have a filter of their own, to be set on the bench.
-- **Every start ends latched unless firmware clears it.** While U2 sleeps, its outputs sit near 0 V, and the low-side comparators read that as a trip. After U2's wake time firmware has to pull ENABLE low once for 5 to 40 us. That is U2's own reset pulse: it clears the latch, and U2 keeps its registers.
-- **It fits on the 78 mm board (C):** `placement/phase-sensing-fit.csv` and `.svg`, 258 parts and pads with all 26 capacitors, no overlap, at least 0.24 mm apart. This is only a fit check. The final placement follows once the motor pads and the capacitor count are settled.
+- **Every start ends latched, and the motor stays off until firmware releases the latch** on two pins of its own, PB5 and PB6. ENABLE does not release it. Details and every other protection: `schematic/PROTECTION.md`.
+- **It fits on the 78 mm board (C):** `placement/phase-sensing-fit.csv` and `.svg`, 282 parts and pads plus screws, with all 26 capacitors and the parts added in the schematic, no overlap, at least 0.22 mm apart, 0.6 mm to the edge. This is only a fit check. The final placement follows once the motor pads and the capacitor count are settled.
 
 ## 1. What it does not see, and what catches it
 
@@ -101,7 +101,7 @@ INA241 data sheet:
 - **Size of the disturbance:** 89 dB at 1 MHz (typical) and a 59 V edge give about 2 mV, **0.7 A** at 3 mOhm (E). Real edges contain higher frequencies, so it can be more.
 - **Filter:** none at first, up to 1 us allowed. Each 0.5 us costs about 0.7 A at about 50 uH at the trip current (C).
 - **Room for false trips:** 34 A lowest trip, minus 30 A, minus ripple below. At 70 uH saturated 0.6 A is left at 24 kHz, less than the disturbance above. **So very low inductance limits the usable peak to about 28-29 A, even with phase sensing** (C/E).
-- **ADC sample:** half a period after the middle of the pulses, normally more than 1.5 us from any edge except at the extremes of duty.
+- **ADC sample costs top speed.** The second-highest phase must have settled when firmware samples. Share of today's top voltage that is left (firmware, C): waiting 2 us 98 %, **4 us 75 %**, 5 us 63 %. If firmware holds the lowest phase at ground at high speed: 100, **98** and 92 %. 4 us is the planning value until the bench shows the real one.
 
 **What a missing maximum means (C).** At about 50 uH and 59.3 V the current opens at 45 A (S) and may reach 59 A. Rising by at most 1.4 A/us, that leaves about 10 us more than the 4 us assumed, **or about 9 us with the longest filter allowed.** Section 4 has the worst cases. TI's own 48 V, 85 A inverter design measured about 1.0 us of settling at worst (TIDUF82B, figure 3-28, one board). So a slower amplifier costs a few amps, not the FETs. **What can really go wrong is a false trip from the disturbance,** which stops the motor. The bench test is for that.
 
@@ -147,7 +147,7 @@ All at once: 59.3 V, full back-EMF, trip level at its highest, 1 us filter, capa
 | 35 uH | 2.0 A/us | 48.3 A | 5.5 us |
 | 17 uH | 4.0 A/us | 59 A | nothing |
 
-- **The inductance at the trip current decides this, more than any tolerance.** 30 % saturation is an assumption. It has to be measured on the motor.
+- **The inductance at the trip current decides this, more than any tolerance.** 30 % saturation is an assumption. **It is measured on the motor before 30 A are allowed.**
 - The reserve is for the amplifier, whose behaviour has no guaranteed maximum. It is not free for more filter.
 - If the capacitors were worse than assumed and the limit were 54 A, 5.5 us would be left at 50 uH.
 
@@ -229,14 +229,31 @@ A false trip lets a leg fall, so it counts as a failure just like a missed trip.
 | | Test | Pass |
 |---|---|---|
 | 1 | **False trips, real thresholds,** switching at full current, duty and direction changing all the time | **none in 100 hours on each board,** 300 in total. At least 10 of the 100 hours hot and 10 at 59.3 V |
-| 2 | **False trips with the phase trip lowered by 2 A** (43k across TP_HI and TP_LO: 33.6 A nominal) | **none in 10 hours on each board** |
+| 2 | **False trips with the phase trip lowered,** same switching | see below: levels found first, then **no false trip in the hours that follow from them** |
 | 3 | Disturbance after an edge, scope on TP_IA to TP_IC, 100 MHz or more | at most half the distance from full current to the lowest trip, never above 45 mV (1.5 A) |
 | 4 | Real trip, ramp through the threshold at a known rate, 50 per phase and direction, some timed right after an edge and some between two close edges | all trip, at 34.5 to 36.6 A, corrected for the rate |
 | 5 | Delay from the crossing to the last gate below 2 V, in test 4 | **every one at most 4.0 us plus the filter.** Above that: stop and look for the cause, even though the reserve is larger |
 | 6 | Low-side trip, current from the bridge to ground, 50 per leg | all trip, at 45 to 55 A |
 | 7 | Low-side comparators in test 1 | no false trip either. The latch does not say which one tripped, so record TRIPn with all six amplifier outputs |
 
-**What this proves, and what not:** 300 hours without a false trip mean, with 95 % confidence, fewer than one in 100 hours for one drive. With twelve drives that is one in about 8 hours, **which is not enough for a robot on its own.** Test 2 is therefore not optional: it shows that the real threshold is well clear of the disturbance. The first robot hours belong on a stand or a tether.
+### Hours at the lowered trip
+
+Goal for a leg: fewer than one false trip in **1,000 robot hours with twelve drives**, so one in 12,000 hours per drive. With 95 % confidence and no trip seen, that takes three times as long: **36,000 drive hours at the real level. Not testable.** The 300 hours of test 1 alone show only one in 100 hours per drive, one in about 8 hours for the robot.
+
+So the trip is lowered until false trips do appear, which shows how fast they get rarer per ampere:
+
+1. Lower the trip in steps, at full current, until at least three levels give 10 or more false trips each. Across TP_HI and TP_LO: 43k = 33.6 A nominal, 27k = 32.5 A, 20k = 31.5 A, 16k = 30.6 A, 13k = 29.7 A (C).
+2. From those rates: by what factor does 1 A make them rarer? Use the lowest value that the scatter allows.
+3. Run at 2 A below the real level for these hours, all boards added up, **without a false trip:**
+
+| 1 A makes false trips rarer by | Hours needed at 2 A below |
+|---|---|
+| 3 times | 3,600: fail, change filter or current |
+| **10 times** | **360, so 120 on each of three boards** |
+| 30 times | 36 |
+| 100 times or more | 30, never less |
+
+**This holds only for disturbance that gets steadily rarer with distance,** such as switching noise. A rare event of another kind, a loose contact or a discharge, does not follow it. Test 1 is there for those, and it cannot show more than its 300 hours. Longer running on a stand adds to it. The first robot hours belong on a stand or a tether.
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 

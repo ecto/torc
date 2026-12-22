@@ -31,7 +31,7 @@ Paper only. **Nothing was ordered or put in a cart.** Stock and prices are LCSC'
 
 Small resistors and capacitors (0603, 0805) are standard values and not listed.
 
-**Added when the schematic was drawn (2026-12-22), not in the fit check yet, not looked up at LCSC:** DZE 5.1 V Zener (MMSZ5231B) and DZFG 10 V Zener (MMSZ5240B), both SOD-123; REN3, RLFA-C, CLFA-C, CD_ULAT (0603); CFG (0805). U3, C1 and R18 were known but missing there; U3 and C1 sit on the back. **R36 is not drawn:** it was the damping resistor of one bus capacitor on the old board, and all 26 now sit directly on VM. **DN0-DN3 are now BAS321 (200 V, SOD-323), not BAS416:** that one is rated 85 V, and the input can reach about 88 V. Leakage and stock still to be checked.
+**Added when the schematic was drawn (2026-12-22), now in the fit check, not looked up at LCSC:** DZE 5.1 V Zener (MMSZ5231B) and DZFG 10 V Zener (MMSZ5240B), both SOD-123; REN3, RLFA-C, CLFA-C, RSLA-C, RCK, RARM, CD_ULAT (0603); CFG (0805). U3, C1 and R18 were known but missing there; U3 and C1 sit on the back. **R36 is not drawn:** it was the damping resistor of one bus capacitor on the old board, and all 26 now sit directly on VM. **DN0-DN3 are now BAS321 (200 V, SOD-323), not BAS416:** that one is rated 85 V, and the input can reach about 88 V. Leakage and stock still to be checked.
 
 ## What this changes
 

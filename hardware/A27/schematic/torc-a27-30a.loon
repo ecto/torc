@@ -138,6 +138,7 @@
   [r "RLFA" "220R" 9 12 "SOA" "LA"] [c "CLFA" "1n C0G" 9 13 "LA" "GND"]
   [r "RLFB" "220R" 9 14 "SOB" "LB"] [c "CLFB" "1n C0G" 9 15 "LB" "GND"]
   [r "RLFC" "220R" 9 16 "SOC" "LC"] [c "CLFC" "1n C0G" 9 17 "LC" "GND"]
+  [r "RSLA" "100k" 9 18 "LA" "GND"] [r "RSLB" "100k" 9 19 "LB" "GND"] [r "RSLC" "100k" 9 20 "LC" "GND"]
 
   ; ---------- 6. Hardware cut-off. Every comparator is open drain and pulls TRIPn low ----------
   ; upper limit: IN+ = HI, IN- = signal. Lower limit: IN+ = signal, IN- = LO.
@@ -166,11 +167,12 @@
   [r "RTB" "22.6k 1%" 13 18 "BH" "TB"] [c "CTB" "2.2n C0G" 13 19 "TB" "GND"] [r "RDB" "150R" 13 20 "TB" "TDB"] [d "DTB" si d323 13 21 "BH" "TDB"]
   [r "RTC" "22.6k 1%" 13 12 "CH" "TC"] [c "CTC" "2.2n C0G" 13 13 "TC" "GND"] [r "RDC" "150R" 13 14 "TC" "TDC"] [d "DTC" si d323 13 15 "CH" "TDC"]
 
-  ; Latch. TRIPn low clears it: LATn low = tripped, gates off. ENABLE low sets it back, once TRIPn is high again.
-  ; With U2 asleep its SOx sit near 0 V, UC4 sees that as a trip, so every wake-up ends latched. Firmware has to give
-  ; one ENABLE reset pulse (5-40 us low, U2's tRST) after the wake time. U2 keeps its registers through that.
-  [ic "ULAT" "LVC1G74" "SN74LVC1G74DCUR" "Package_SO:VSSOP-8_2.3x2mm_P0.5mm" 1 23 #[#["1" "GND"] #["2" "GND"] #["3" "LATp"] #["4" "GND"] #["5" "LATn"] #["6" "TRIPn"] #["7" "ENABLE"] #["8" "V3"]]]
-  [c "CD_ULAT" "100n" 0 23 "V3" "GND"]
+  ; Latch. TRIPn low sets LATn low: tripped, all gates off, nFAULT low. It wins over everything else.
+  ; Only a rising edge on TRIP_CLK while TRIP_ARM is high releases it, and only once TRIPn is high again. ENABLE does nothing here.
+  ; So a restart of U1, a pulse on ENABLE or one stray pin cannot release a trip. Without that sequence the motor stays off:
+  ; with U2 asleep RSLA-C hold LA-LC at 0 V, UC4 reads that as a trip, and every power-up and wake-up ends latched.
+  [ic "ULAT" "LVC1G74" "SN74LVC1G74DCUR" "Package_SO:VSSOP-8_2.3x2mm_P0.5mm" 1 23 #[#["1" "TRIP_CLK"] #["2" "TRIP_ARM"] #["3" "LATp"] #["4" "GND"] #["5" "LATn"] #["6" "TRIPn"] #["7" "V3"] #["8" "V3"]]]
+  [c "CD_ULAT" "100n" 0 23 "V3" "GND"] [r "RCK" "10k" 0 24 "TRIP_CLK" "GND"] [r "RARM" "10k" 0 25 "TRIP_ARM" "GND"]
   [ic "QNF" "NFET3" "BSS138" sot 1 25 #[#["1" "LATp"] #["2" "GND"] #["3" "nFAULT"]]]
   [ic "UG1" "LVC08" "SN74LVC08APWR" so14 2 23 #[#["7" "GND"] #["14" "V3"]
     #["1" "AH"] #["2" "LATn"] #["3" "AHg"] #["4" "BH"] #["5" "LATn"] #["6" "BHg"] #["9" "CH"] #["10" "LATn"] #["8" "CHg"] #["12" "GND"] #["13" "GND"]]]
@@ -185,7 +187,7 @@
     #["1" "V3"] #["2" "LATn"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
     #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["23" "GND"] #["24" "V3"]
     #["25" "ENABLE"] #["26" "nFAULT"] #["27" "CL"] #["28" "BL"] #["29" "AL"] #["30" "CH"] #["31" "BH"] #["32" "AH"] #["33" "USB_DM"] #["34" "USB_DP"] #["35" "GND"] #["36" "V3"]
-    #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
+    #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["42" "TRIP_ARM"] #["43" "TRIP_CLK"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
   [c "C8" "100n" 8 22 "V3" "GND"] [c "C9" "100n" 8 23 "V3" "GND"] [c "C10" "100n" 8 24 "V3" "GND"] [c "C11" "1u" 8 25 "V3" "GND"]
   [two "C" "C12" "4.7u" c8 8 26 "V3" "GND"] [c "C13" "100n" 8 27 "NRST" "GND"]
   [ic "Y1" "OSC4" "SX3M25.000B10G40TNN 25MHz" "Muni:A27_OSC3225" 9 22 #[#["1" "V3"] #["2" "GND"] #["3" "OSC_IN"] #["4" "V3"]]]

@@ -12,7 +12,7 @@ const pinsOf = Object.fromEntries(Object.entries(symbols).map(([kind, list]) =>
   [kind, list.split(" ").map((p): Pin => { const [number, name, type] = p.split(":"); return { number, name, type }; })]));
 
 // ---- symbol library
-const words: Record<string, string> = { P: "passive", I: "input", O: "output", B: "bidirectional", C: "open_collector", W: "power_in", Q: "power_out", N: "no_connect" };
+const words: Record<string, string> = { P: "passive", I: "input", O: "output", B: "bidirectional", C: "open_collector", W: "power_in", Q: "power_out", N: "no_connect", T: "tri_state" };
 const font = "(effects (font (size 1.27 1.27)))";
 const symbol = ([kind, pins]: [string, Pin[]]) => {
   const left = Math.ceil(pins.length / 2), w = pins.length > 5 ? 12.7 : 5.08, h = left * 1.27 + 1.27;
@@ -59,7 +59,7 @@ for (const [pin, net] of Object.entries(netOf)) fail(pinAt(pin)?.type !== "N", `
 for (const [net, pins] of Object.entries(nets)) {
   fail(pins.length > 1, `${net} has one pin: ${pins}`);
   const drivers = pins.filter(pin => "OQ".includes(pinAt(pin)?.type ?? "?"));
-  fail(drivers.length <= 1 || net === "MISO", `${net} has ${drivers.length} drivers: ${drivers}`);
+  fail(drivers.length <= 1, `${net} has ${drivers.length} drivers: ${drivers}`);
 }
 
 // ---- trip levels and polarity, from the drawn values and the drawn comparator inputs
@@ -101,6 +101,11 @@ const wired = (ref: string, ...want: string[]) => want.forEach((net, i) => fail(
   wired(`RO${l}`, `O${l}`, `I${l}`); wired(`CO${l}`, `I${l}`, "GND"); wired(`RLF${l}`, `SO${l}`, `L${l}`); wired(`CLF${l}`, `L${l}`, "GND");
   wired(`RT${l}`, `${l}H`, `T${l}`); wired(`CT${l}`, `T${l}`, "GND"); wired(`RD${l}`, `T${l}`, `TD${l}`); wired(`DT${l}`, `${l}H`, `TD${l}`);
 });
+["A", "B", "C"].forEach(l => wired(`RSL${l}`, `L${l}`, "GND"));
+// latch: CLR from TRIPn wins, ENABLE is not involved, and both reset lines rest low
+wired("ULAT", "TRIP_CLK", "TRIP_ARM", "LATp", "GND", "LATn", "TRIPn", "V3", "V3"); wired("RCK", "TRIP_CLK", "GND"); wired("RARM", "TRIP_ARM", "GND"); wired("QNF", "LATp", "GND", "nFAULT");
+for (const u of ["UG1", "UG2"]) for (const [a, b, y] of [["1", "2", "3"], ["4", "5", "6"], ["9", "10", "8"]])
+  fail(netOf[`${u}.${b}`] === "LATn" && netOf[`${u}.${y}`] === `${netOf[`${u}.${a}`]}g`, `${u} gate ${y} is wired wrong`);
 wired("RS2", "IA", "SUM"); wired("RS3", "IB", "SUM"); wired("RS4", "IC", "SUM");
 wired("RS1", "VBUS48", "VBUSF"); wired("RISCP", "VBUS48", "ISCP"); wired("RSET", "VBUS48", "CSP");
 
