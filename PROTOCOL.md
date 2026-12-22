@@ -153,12 +153,13 @@ Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 
 | ID | Direction | Name | Rate | State |
 |----|-----------|------|------|-------|
-| 0x100 + node | host → drive | Command | at least every 100 ms while running | in firmware, **without the supply limits** |
+| 0x100 + node | host → drive | Command | at least every 10 ms | in firmware, **without the supply limits** |
 | 0x180 + node | drive → host | Limits | 100 Hz | **specified, not in firmware yet** |
 | 0x200 + node | drive → host | Status | 100 Hz | in firmware |
 | 0x280 + node | drive → host | Supply | 100 Hz | **specified, not in firmware yet** |
 | 0x300 + node | drive → host | Motion | 100 Hz | in firmware |
-| 0x380 + node | drive → host | Endurance | 100 Hz | **specified, not in firmware yet** |
+| 0x380 + node | drive → host | Endurance | 10 Hz | **specified, not in firmware yet** |
+| 0x400 + node | host → drive | Setup | before arming | **specified, not in firmware yet** |
 
 The bytes of Command, Status and Motion are described in
 `firmware/torc-a27/src/can.rs`.
@@ -254,52 +255,74 @@ now.
 
 ### Supply current limits
 
-PROPOSED, not agreed with a host yet. The pack can only give, and take back, so
-much. The host divides that between the drives, and sends each its share in
-every Command. The drives do not divide it among themselves.
+PROPOSED. The pack can only give, and take back, so much. The host divides that
+between the drives, and sends each its share in every Command. The drives do not
+divide it among themselves.
 
 Command grows from 4 to 8 bytes:
 
 | Byte | Type | Meaning |
 |------|------|---------|
 | 0-3 | | As today: flags, counter, q current |
-| 4-5 | u16 | Draw limit: most supply current the drive may take [10 mA] |
-| 6-7 | u16 | Feedback limit: most supply current it may give back [10 mA] |
+| 4 | u8 | Draw limit: most supply current the drive may take [0.1 A] |
+| 5 | u8 | Feedback limit: most supply current it may give back [0.1 A] |
+| 6 | u8 | Limit counter, +1 each time the host works out the limits |
+| 7 | | Reserved: sent as 0, ignored by the drive |
 
-- **Range:** 0 to 10000 (100 A). Anything above is invalid.
+- **Range:** 0 to 254 (25.4 A). 255 is invalid.
 - **Upper bound:** the drive has its own for each direction, set when it is
   built. A higher value is cut to it.
+- **A lower limit counts at once.** It skips the slew limit of normal commands.
+  Design target: supply current down within 3 ms of receiving it. The host
+  should allow 10 ms.
 - **Zero draw** means no motoring torque. It is not a fault.
 - **Zero feedback** means that the drive brakes only as hard as its own losses
   and the motor's use up the energy. **A joint driven by its load then moves
   faster.** The host must not send it to a joint that is lowering a load.
-- **Missing, invalid or older than 50 ms:** each limit becomes the smaller of
-  its last valid value and a fixed safe value. Losing a limit never raises it.
-  A 4-byte Command counts as missing limits. After 100 ms without a new Command
-  the bridge turns off, as today.
+- **Fallback.** When a limit is missing or invalid, or the limit counter has not
+  changed for 30 ms, each limit becomes the smaller of its last valid value and
+  a fixed fallback value. Losing a limit never raises it. A 4-byte Command
+  counts as missing limits. After 100 ms without a new Command the bridge turns
+  off, as today.
+- There is no checksum. CAN has its own, and the counters show a host that only
+  repeats itself.
+
+Setup (0x400 + node) stores the fallback values until the next reset. It is
+accepted only while the bridge is off, and Supply shows the values in use.
+Without it the drive uses the ones it was built with.
+
+| Byte | Type | Meaning |
+|------|------|---------|
+| 0 | u8 | Fallback draw limit [0.1 A] |
+| 1 | u8 | Fallback feedback limit [0.1 A] |
 
 Supply (0x280 + node) reports what the drive really uses:
 
 | Byte | Type | Meaning |
 |------|------|---------|
-| 0 | bits | 0: draw limit is reducing current. 1: feedback limit is. 2: safe values in use |
-| 1 | u8 | Counter of the Command these limits came from |
-| 2-3 | u16 | Draw limit in use [10 mA] |
-| 4-5 | u16 | Feedback limit in use [10 mA] |
+| 0 | bits | 0: draw limit is reducing current. 1: feedback limit is. 2: fallback in use |
+| 1 | u8 | Limit counter these limits came from |
+| 2 | u8 | Draw limit in use [0.1 A] |
+| 3 | u8 | Feedback limit in use [0.1 A] |
+| 4 | u8 | Fallback draw limit [0.1 A] |
+| 5 | u8 | Fallback feedback limit [0.1 A] |
 | 6-7 | i16 | Supply current, calculated, positive when drawing [10 mA] |
 
 **Changing the shares.** The sum must stay under the pack's limit even if a
 drive misses a Command:
 
 1. Lower the drives that get less.
-2. Wait until each of them reports the lower limit in Supply. One that stays
-   silent counts with its old limit.
-3. Only then raise the others.
+2. Wait 40 ms: up to 30 ms until a drive that hears nothing falls back, and
+   10 ms for its current to drop.
+3. Check in Supply that each of them uses the lower limit.
+4. Only then raise the others. Count a drive that has not confirmed with the
+   larger of its new limit and its fallback. **The fallback can be higher than
+   the new limit**, so waiting alone is not enough.
 
 When the pack's own limit falls, a drive that misses the Command keeps its old
-limit for up to 50 ms. The pack has to tolerate that, or the host has to act
-that much earlier. The safe values of all drives together must also fit under
-the lowest limit at which the pack is used.
+limit for up to 30 ms. The pack has to tolerate that, or the host has to act
+that much earlier. The fallback values of all drives together must also fit
+under the lowest limit at which the pack is used.
 
 **How the drive knows its supply current.** A27 has no sensor for it that the
 processor can read. It is the sum over the three phases of duty times phase
@@ -322,7 +345,7 @@ dominates: a draw limit of 0.6 A or less allows no motoring at all.
 
 **Still open**
 
-- The safe values, the upper bounds and the 50 ms.
+- The fallback values and the upper bounds.
 - The holding limit, the times and the fastest rate, which need heating curves.
 - The voltage at which the warning starts.
 - The temperatures and the heating model.
