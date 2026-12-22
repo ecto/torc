@@ -47,6 +47,10 @@ The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.
 
+With the bridge off, the brake also stops after two energy budgets (35 J) if the
+bus has not been below 53 V in between: something like a full 14S pack is then
+holding it up. It comes back once the bus has dropped below 53 V.
+
 ## Timing
 
 One interrupt per 24 kHz period, started by the ADC trigger at the counter's
