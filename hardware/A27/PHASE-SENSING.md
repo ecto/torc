@@ -281,7 +281,7 @@ The tests above show that nothing trips by mistake. These show that everything t
 | 12 | Voltage at the INA241 inputs during dead time, at 30 A | never below -5 V |
 | 13 | Standing still with 30 A in one phase: 2.7 W in a 3 W shunt | resistor stays within its maker's derating curve at the measured board temperature. Otherwise firmware limits current or time at standstill |
 | 14 | Start test of PROTECTION.md, with UC4's supply lifted, with its fourth output lifted, with one phase output of UC1 and of UC2 lifted, **with each of UC2's two sum outputs and each of UC3's three outputs lifted in turn** | refuses to start every time. **Until this is passed, no motor runs on the board outside the bench** |
-| 15 | Sum trip level, both directions, 20 times each, current into one phase that does not come back through the others | trips at 6.5 to 9.5 A, corrected for the rate. The start test only shows that this trip is alive |
+| 15 | Sum trip level, both directions, 20 times each, current into one phase that does not come back through the others | corrected for the rate: **7 to 9 A is good, 6.5 to 9.5 A needs a look, outside is a fail.** Calculated 8.0 A, 7.4 to 8.7 A with tolerances (audit). The start test only shows that this trip is alive |
 | 16 | **U2 with COAST set,** needed for the freeze steps of the start test: read the three current amplifiers, release the latch, hold each high-side input high | amplifiers stay at 1.65 V, the latch releases, no FET turns on, U2 reports no fault of its own, LATn falls after 55 to 73 us |
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.

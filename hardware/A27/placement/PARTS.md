@@ -38,6 +38,8 @@ Small resistors and capacitors (0603, 0805) are standard values and not listed.
 - **RST (10k) sits right at UC2.** Only its PB10 side may be long; SUM itself stays short. (Coordinator's condition.)
 - **COA-COC (220 pF) sit at U1 and the comparators,** not at the amplifiers. They take the ADC's sampling charge.
 - **CVF sits at U2's supply pin.**
+- UJ's pins are confirmed by [ST's sheet for the USBLC6-4](https://www.st.com/resource/en/datasheet/usblc6-4.pdf) (Rev 7): 1, 3, 4, 6 lines, 2 GND, 5 supply.
+- RJS, RJC, RJD: 0.14 W each at 60 V. Take an 0805 rated 0.25 W whose sheet shows at least 0.16 W at 100 C, or 1206 (audit).
 - UJ and RJS, RJC, RJD sit at the joint sensor's pads. No 60 V from the cable may run on into the board.
 - Not in the fit check yet, places found for each on the free area of the present placement: RE7, DE6, RE8, RE9, RVF, CVF, ROV1, ROV2, DJ, RJ, RJS, RJC, RJD, UJ and five pads. RST not tried yet, it is one 0603. The places near their neighbours still have to be found.
 - Not looked up at LCSC yet: the 22 ohm 2512 surge resistor, 47 ohm 0.5 W 1206, 22k 0.25 W 0805, USBLC6-4SC6 in ST's own version.
