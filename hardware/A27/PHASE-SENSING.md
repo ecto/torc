@@ -1,27 +1,36 @@
-# Phase-wire current sensing: comparison on paper (2026-12-22)
+# Phase-wire current sensing (2026-12-22)
 
-**Not decided, nothing in the schematic, nothing measured.** Simulated on 2026-12-22, see section 4. Marks as in `DESIGN-BASIS.md`: **S** simulated, **C** calculated, **E** estimate.
+**Decided: it goes into the board, as the way for motors under 240 uH.** The circuit is below; the KiCad files do not have it yet. **A bench test on a switching half bridge must pass before any robot use.** Nothing is measured. Marks as in `DESIGN-BASIS.md`: **S** simulated, **C** calculated, **E** estimate.
 
-**Limit of today's board: a motor needs at least 240 uH per phase, measured at the trip current and hot, not the small-signal value on a data sheet.**
+**Limit of the board without it: a motor needs at least 240 uH per phase, measured at the trip current and hot, not the small-signal value on a data sheet.**
 
 ## Result
 
 - Phase-wire sensing fixes the cause for low-inductance motors: at most 45 A at turn-off down to about 50 uH at the trip current (S). Today's board reaches 88 A there.
 - **48 kHz PWM with low-side shunts does not help (S).** The earlier hand estimate here was wrong: it left out that the shunts then have less time to be read.
 - It does not make hard shorts survivable, and it is blind to shorts on the board before the sensor. The low-side shunts therefore stay.
-- Cost about +$15 a board, about +2.7 W at 30 A, three amplifiers and three more shunts. Eight fewer bus capacitors would save about $4.40 of that (C), if the ripple allows it.
-- Weak points: thin amplifier stock (69), and TI gives **no maximum** for how the amplifier behaves during a switching edge. That needs a bench test before it can count as protection.
+- Cost about +$10 a board at DigiKey's single price, about +2.7 W at 30 A. Eight fewer bus capacitors would save about $4.40 (C), if the ripple allows it.
+- Weak point: TI gives **no maximum** for how the amplifier behaves during a switching edge. Section 3 shows why that is a risk for false trips, not for the FETs.
 
-## Proposed circuit
+## Circuit
 
-| Part | Now | With phase sensing |
+| Part | Value | Notes |
 |---|---|---|
-| Phase wires | nothing | 3 x 3 mOhm 2512 + 3 x INA241B1 (gain 10, -5 to 110 V, C7433256) |
-| Under the low-side FETs | 3 x 3 mOhm, U2 amplifiers to the ADC and comparators | 3 x 1 mOhm, U2 amplifiers at gain 20, to comparators only |
-| Comparators | windows on three phases and the sum | windows on the phase sensors, the sum near zero, one-sided on the low-side shunts; about one more TLV9024 |
-| ADC pins | U2 amplifiers | same three pins, fed by the new amplifiers |
-| Freeze detector | needed | probably not: a frozen phase stays visible (to be simulated) |
-| Bus capacitors | 26 | 18 pass the turn-off slope with 23-27 % left (S); **ripple at 30 A not checked** |
+| RPA-RPC, phase wires | 3 mOhm 3 W 2512, four-wire, as R20-R22 | between the bridge and the motor pad |
+| UPA-UPC | **INA241B1IDDFR**, gain 10, SOT-23-8, 3.3 V supply, both references for 1.65 V at zero | 30 mV/A, linear to about +/-48 A; 100 nF each; INA241A1IDDFR fits the same pads |
+| ROA-ROC, COA-COC | 100 ohm, 1 nF | 0.1 us, in front of comparators and ADC |
+| R20-R22, low side | **1 mOhm** instead of 3 | U2 amplifiers at gain 20, to comparators only, no longer to the ADC |
+| UC1, UC2 | unchanged | windows on the three phases and on the sum |
+| Phase thresholds | unchanged, 2.00k / 7.32k / 2.00k | nominal 35.6 A, 34.5 to 36.6 A with all errors (C) |
+| Sum thresholds | 2.00k / **205 ohm** / 2.00k | +/-8 A, was 37.5 A. Start value, the bench decides |
+| UC4, new TLV9024 | one threshold, RL7 1.96k over RL8 8.06k | low-side trip at 50 A nominal, about 45-55 A (C) |
+| UC3, freeze detector | **stays for now** | if the simulation shows it is not needed, UC3 takes over UC4's job and UC4 goes |
+| B1-B26 | **26 stay** | 18 only after the ripple simulation |
+| ADC pins | the same three | no change of U1's pins |
+
+- A sensor's zero is read before each start with the bridge off, as today.
+- At 1 mOhm the shunt's own inductance weighs three times as much against its resistance as at 3 mOhm. The low-side comparators therefore need a filter; about 0.2 us, to be set on the bench.
+- **It fits on the 78 mm board (C):** `placement/phase-sensing-fit.csv` and `.svg`, 258 parts and pads with all 26 capacitors, no overlap, at least 0.24 mm apart. This is only a fit check. The final placement follows once the motor pads and the capacitor count are settled.
 
 ## 1. What it does not see, and what catches it
 
@@ -91,12 +100,23 @@ INA241 data sheet:
 - **Room for false trips:** 34 A lowest trip, minus 30 A, minus ripple below. At 70 uH saturated 0.6 A is left at 24 kHz, less than the disturbance above. **So very low inductance limits the usable peak to about 28-29 A, even with phase sensing** (C/E).
 - **ADC sample:** half a period after the middle of the pulses, normally more than 1.5 us from any edge except at the extremes of duty.
 
-| Amplifier | Stock, price (LCSC) | For | Against |
-|---|---|---|---|
-| **INA241B1** | 69, $4.40 | made for switching edges | 23 boards in stock |
-| INA296A3 with 0.5 mOhm | 1,618, $3.33 | stock, 3.4 W less heat | no hold; TI says nothing about edges, and the same millivolts are six times the amps |
-| TMCS1123 magnetic sensor | 13-61, $4.84-7.79 | own trip output, 0.25 us **maximum**, both directions, unaffected by edges | trip tolerance 10 %: 34-41.6 A; three parts of 10.3 x 10.3 mm |
-| INA240 | none found | well known | 80 V limit, the bus reaches 88 V (S) |
+**What a missing maximum means (C).** At about 50 uH and 59.3 V the current opens at 45 A (S) and may reach 59 A. Rising by at most 1.4 A/us, that leaves room for about 9 us more delay than the 4 us assumed. TI's own 48 V, 85 A inverter design measured about 1.0 us of settling at worst (TIDUF82B, figure 3-28, one board). So a slower amplifier costs a few amps, not the FETs. **What can really go wrong is a false trip from the disturbance,** which stops the motor. The bench test is for that.
+
+### Choice of the amplifier
+
+| | What TI states about edges | Trip delay | Can be bought | Size, three | Verdict |
+|---|---|---|---|---|---|
+| **INA241B1 / A1** | holds 1 us after an edge, works up to 125 kHz with edges 3 us apart; typical, no maximum | 3.4 us worst (E) | **yes:** DigiKey about 11,900 B1 at $2.80 and 5,600 A1 at $3.99; LCSC 69 | about 45 mm2 | **chosen** |
+| AMC0100R, isolated | **guaranteed:** 150 V/ns, delay at most 2.1 us to half, 3 us to 90 % | about 3.5 us worst (C/E) | **no:** 50 at LCSC, none at TI | about 45 mm2, plus three floating supplies | first choice if stock appears |
+| AMC1300B, isolated | guaranteed: 100 V/ns, same delay | as above | 634 at LCSC, $2.30 | about 230 mm2, three floating supplies, three more amplifiers | too large |
+| TMCS1123A1, magnetic | typical only: under 200 mV for under 1 us at 150 V/ns | **0.25 us maximum** for its own trip output | about 1,700 at Mouser, $4.35 | about 320 mm2 | second choice; trip tolerance 34-41.6 A |
+| INA296A3 | nothing | - | 1,618 at LCSC, $3.33 | about 45 mm2 | out |
+| ACS37220 | nothing found | 4 us maximum | 25-45 at LCSC | about 50 mm2 | out, too slow |
+| INA240 | as INA241 | - | - | - | out: 80 V limit, the bus reaches 88 V or more (S) |
+
+- DigiKey and Mouser figures come from search results without a date. **Check them live before any order.**
+- JLC would have to buy the INA241 from outside or get it sent. Not asked yet.
+- AMC0100R's catch: without its floating supply it reads exactly zero, which looks like no current.
 
 ## 4. Trip chain and peak current
 
@@ -169,17 +189,17 @@ Example: 100 uH small signal, 70 uH at the trip current.
 | Current at turn-off, worst | **about 42 A** (S/C) | **above 69 A** (S: 68.8 A already at 112 uH) | 51.6 A if it brings the total to 240 uH (C) |
 | Smallest L at trip current, 26 capacitors | about 50 uH simulated | between 112 and 168 uH, no better than today (S) | 131 uH in total, no margin |
 | Added heat at 30 A | about 2.7 W | about 4-7 W switching (E) | about 4-10 W (E) |
-| Added parts at LCSC prices | about $15 | $0 | about $15-30 (E), no part found |
-| Board space | about 120 mm2 (E) | none | does not fit: at least 170 uH each that holds 52 A, 0.23 J per choke |
+| Added parts | about $10 | $0 | about $15-30 (E), no part found |
+| Board space | about 120 mm2, fits (C) | none | does not fit: at least 170 uH each that holds 52 A, 0.23 J per choke |
 | Firmware | small, plus bench work | loop stays at 24 kHz, sample every second period; a 48 kHz loop does not fit | new motor values only |
 | Other effects | all duties measurable, freeze visible | highest duty drops, dead time doubles, ripple halves | a choke that saturates gives the fast rise back |
 | Shorts in the motor wires | seen within 3.4 us | hidden up to 24 us or more | hidden up to 45 us |
 
-**Recommendation:** phase sensing if the motor is below 240 uH at the trip current. If the motor is above that, leave the board as it is. A choke is out. 48 kHz alone is out too. Together with phase sensing it halves the ripple, which is its only use here.
+**Result:** phase sensing for motors below 240 uH at the trip current. A board for a motor above that does not need it. A choke is out. 48 kHz alone is out too. Together with phase sensing it halves the ripple, which is its only use here.
 
-## Before it could go into the schematic
+## Open before the board is final
 
-1. Simulation of what is still open: bus ripple at 30 A with 18 capacitors, and the freeze case without a freeze detector.
-2. A bench test of INA241B1 and INA296A3 on a switching leg: disturbance, hold time and false trips at 88 V edges.
-3. An amplifier source for more than 23 boards.
-4. A placement check on the 78 mm board. About 120 mm2 is estimated, not placed; the phase shunts sit in the 30 A path to the motor pads.
+1. Simulation, requested: bus ripple at 30 A with 18 and 26 capacitors, and frozen outputs without the freeze detector.
+2. **Bench test on a switching half bridge, before any robot use:** disturbance after an edge, hold time, edges closer than 3 us, false trips at 30 A, up to the highest bus voltage. INA241B1, and TMCS1123A1 as the fallback.
+3. JLC's way to get the INA241.
+4. Final placement after the motor pads and the capacitor count are settled. The phase shunts sit in the 30 A path.
