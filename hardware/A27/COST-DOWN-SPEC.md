@@ -2,7 +2,7 @@
 
 Target product: `torc pro` ($139 MSRP) — 60 mm round 100V / 38–40 A RMS continuous, **60 A peak** burst (peak, not RMS) single-sided FOC motor controller.  
 
-> **Newer design basis (2026-12-22, on paper): target 24 A peak / 17 A RMS, 12S, at least 240 uH per phase; not confirmed and possibly lower.** The 40 A RMS / 60 A peak figures below are superseded. See "Current design basis" in `fab/jlc/README.md`.
+> **A27 is paused, and the 40 A RMS / 60 A peak figures below are superseded.** Current design basis: `DESIGN-BASIS.md`.
 >
 > **Rating (2026-12-22): 12S maximum (50.4 V), 40 A RMS, 60 A peak.** 60 A is a *peak* value: the DRV8353 sense amplifier is linear to about 70 A peak with 2 mΩ shunts at gain 10, so 60 A RMS (85 A peak) cannot be measured. Current ratings are still subject to the power-copper check (`POWER-COPPER.md`), which this board fails. 14S claims below are withdrawn. Do not order.
 Status: **`torc-a26` proto order ON HOLD** (CircuitHub project [`372959`](https://app.circuithub.com/project/372959/torc-a26)). **`torc-a27b` patched, routed in vcad, 6-pass simulation verified (0 fails / 0 warnings), KiCad 10.0.9 DRC with refilled zones: 0 errors / 0 unconnected / 1 `via_dangling` warning (fails the power-copper check), and quote-verified on CircuitHub** (project [`372967`](https://app.circuithub.com/project/372967/torc-a27), Rev 2 `84631`, board `140129`, **2 oz outer / 1 oz inner ENIG matte black**, **quote-only — no order submitted**).
