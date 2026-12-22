@@ -42,6 +42,7 @@ struct Bench {
     /// Friction that does not depend on speed [N·m].
     friction: f32,
     blocked: bool,
+    v_bus: f32,
 }
 
 impl Bench {
@@ -62,6 +63,7 @@ impl Bench {
             swapped,
             friction: 0.015,
             blocked: false,
+            v_bus: 48.0,
         };
         bench.motor.theta_mech = theta;
         bench.run(5.3);
@@ -82,7 +84,7 @@ impl Bench {
         self.motor.theta_mech = self.motor.theta_mech.rem_euclid(TAU);
         for _ in 0..STEPS {
             self.motor.load_torque = self.friction * (self.motor.omega / 0.02).clamp(-1.0, 1.0);
-            self.motor.step(duty, 48.0, dt);
+            self.motor.step(duty, self.v_bus, dt);
             if self.blocked {
                 self.motor.omega = 0.0;
             }
@@ -98,7 +100,7 @@ impl Bench {
         let turns = ((self.mount)(self.motor.theta_mech) / TAU).rem_euclid(1.0);
         let raw = RawInputs {
             phase,
-            bus: a27::counts::bus_voltage(48.0),
+            bus: a27::counts::bus_voltage(self.v_bus),
             battery: None,
             temperature: a27::counts::temperature(30.0),
             encoder: Ok((turns * (1u32 << 21) as f32) as u32 & 0x1F_FFFF),
@@ -277,5 +279,58 @@ fn a_silent_or_unclear_host_turns_it_off() {
         assert!(ticks <= limit, "case {n}: {ticks}");
         bench.run(0.05);
         assert!(!bench.on(), "case {n} came back by itself");
+    }
+}
+
+fn low_energy(amps: u8, v_bus: f32) -> Bench {
+    let config = Config { limits: Limits::bench(amps), ..config() };
+    let mut bench = Bench::ready(config, 0.3);
+    bench.blocked = true;
+    bench.v_bus = v_bus;
+    bench.run(0.2);
+    bench.enable = true;
+    bench
+}
+
+#[test]
+fn every_bench_current_is_a_valid_configuration() {
+    for amps in 1..=30 {
+        let config = Config { limits: Limits::bench(amps), ..config() };
+        assert!(config.validate().is_ok(), "{amps} A");
+    }
+}
+
+#[test]
+fn bench_limits_hold_the_current_down() {
+    for (amps, v_bus) in [(2, 26.0), (5, 26.0), (10, 48.0)] {
+        let mut bench = low_energy(amps, v_bus);
+        bench.i_q = 60.0;
+        bench.run(0.05);
+        assert!(bench.on(), "{amps} A at {v_bus} V: {:?}", bench.drive.telemetry());
+        let i = bench.drive.telemetry().foc.i_dq[1];
+        assert!((i - amps as f32).abs() < 0.3, "{i} A instead of {amps}");
+    }
+}
+
+#[test]
+fn bench_limits_fold_back_to_what_a_board_holds() {
+    let mut bench = low_energy(30, 48.0);
+    bench.i_q = 30.0;
+    bench.run(0.5);
+    assert!(bench.drive.telemetry().i_q_ref > 29.0);
+    bench.run(8.0);
+    let i = bench.drive.telemetry().i_q_ref;
+    assert!(bench.on() && (14.5..16.5).contains(&i), "{i} A");
+}
+
+#[test]
+fn bench_bus_levels_trip_early() {
+    for (v_bus, fault) in [(22.0, Fault::UnderVoltage), (52.5, Fault::OverVoltage)] {
+        let mut bench = low_energy(2, 48.0);
+        bench.run(0.01);
+        assert!(bench.on());
+        bench.v_bus = v_bus;
+        bench.run(0.01);
+        assert!(!bench.on() && bench.drive.faults().contains(fault), "{:?}", bench.drive.faults());
     }
 }
