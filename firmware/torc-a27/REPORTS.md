@@ -22,7 +22,7 @@ every change. The ids are free next to those in [PROTOCOL.md](../../PROTOCOL.md)
 
 | Byte | Content |
 |---|---|
-| 0 | conditions, one bit each: 1 start test due, 2 trips unproven, 4 position unknown, 8 motor temperature unknown, 16 a trip from before the restart is waiting for a clear, 32 number used twice |
+| 0 | conditions, one bit each: 1 start test due, 2 trips unproven, 4 position unknown, 8 motor temperature unknown, 16 a trip from before the restart is waiting for a clear, 32 number used twice. The top two bits are the input switch: 0 not known, 64 open, 128 closed, both together count as not known |
 | 1 | why the position is unknown, see below. 0 if it is known |
 | 2 | the start test step that failed. 0 if none did |
 | 3 | hours since the start test passed, 254 for longer, 255 if it has not passed since the restart |
@@ -71,6 +71,25 @@ flags are cleared, and collected over all restarts until one report has gone out
 - A restart the firmware causes itself through the watchdog, after an internal error or a
   lost clock, counts like any other watchdog restart. Its reason is reported as well, format open.
 - **USB is not reported:** no pin of the board sees its 5 V. A person has to check.
+
+**The input switch (byte 0, top two bits).** With only that switch open, a resistor can
+keep the electronics alive, so no reset flag tells. The drive compares the supply with VM:
+
+| Answer | When |
+|---|---|
+| open | VM is more than 2 V below the supply |
+| closed | the two are within 2 V |
+| not known | everything else: motor turning, VM more than 2 V above the supply, a reading that cannot be true, or no answer yet |
+
+- After a restart it needs the motor standing still and readings that agree for at least 0.2 s,
+  at the end of the listening time. Before that it is "not known".
+- **"Closed" is always said outright.** A missing report or 0 never means closed.
+- It is updated for as long as the drive runs. While the motor turns, the last answer stays, unless the
+  fault "input open" (0x200, 2 V for 10 ms) comes: then it is "open".
+- **For the bus clamps the first report after a restart decides:** open or not known is an
+  event, also if a later report says closed. Any later "open" is an event too.
+- The comparison pauses while the start test drives the VM pin, until that pin has settled.
+- Open keeps the bridge off. The firmware has that today, but without a report after a restart.
 
 **0x700 + node: which motor this is.** The serial number from the record, 16
 bytes of text. Byte 0 is the part, 0 to 2, then up to 7 bytes of text, the rest 0.
