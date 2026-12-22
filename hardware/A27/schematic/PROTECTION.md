@@ -72,15 +72,22 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 | Time since the last passed test | Drive | Robot |
 |---|---|---|
 | every ordinary power-up | runs the test | |
-| over 24 h | keeps running normally, reports **"start test due"** over CAN | restarts it when that is safe: sitting, nothing in the hand, nothing overhead, this drive disabled. If that state does not come by itself, the robot brings it about: it finishes what it is doing, sits down and asks |
-| over 48 h (proposal) | keeps running normally, reports **"trips unproven"** | **says so plainly to people,** and not only in a log. Finishes safely, sits down, and starts nothing new until the test is passed |
+| over 24 h | keeps running normally, reports **"start test due"** over CAN | restarts it when that is safe and shown to be safe, see below. If that state does not come by itself, the robot brings it about: it finishes what it is doing, sits down and asks |
+| over 48 h (proposal) | keeps running normally, reports **"trips unproven"** | **shows it on the panel with the joint's name for as long as it applies,** and in whatever people check before a test session. A log entry alone does not count. Finishes safely, sits down, and starts nothing new until the test is passed |
 
+- **A drive that does not report counts as unknown, not as fine.**
+- **A restart only in a state where losing the joint position is harmless, and the robot proves that state first instead of assuming it:** resting, no arm up, nothing in the hand, this joint carries no load, drive disabled, joint still. If it cannot be shown, no restart.
+- The drive takes the restart command only while disabled, with the bridge off and the shaft standing still. It cannot see load or arms; that proof is the robot's job. Afterwards it is disabled and needs a new enable command.
 - The robot is the only one that triggers the restart. A refused or missed request changes nothing in the drive except the message.
 - "Unproven" stays until a test is passed. Nobody can click it away.
 - If the test then fails, the drive stays off and names the step that failed. That is why the robot must already be sitting.
 - "Passed" means only what the table above lists. "Trips unproven" therefore never covers the phase trip as long as the proposal is not built.
 - The time counts from the last passed test. A restart for another reason runs the test too and starts the count again.
-- 24 h is accepted, 48 h and the wording of the messages are to be settled with firmware and the robot's side.
+- Two separate status bits, "start test due" and "trips unproven". 24 and 48 h are agreed with firmware, still open with the robot's side.
+
+**What every restart loses, planned or not, also a plain power loss:**
+1. **The joint position.** The encoder sits on the motor shaft and knows the angle within one motor turn, not how many turns were made. **There is no sensor at the joint's output, and this board has no input planned for one.** After every restart the drive reports "turn count unknown" until the robot confirms the position. The joint must stay still until then. One motor turn is 360 degrees divided by the gear ratio at the joint: if the robot knows the resting pose more closely than half of that, the count follows without moving. How it knows the pose is the robot's to answer.
+2. **How hot the motor was.** The drive would allow the full peak again. Today: wait until the motor has cooled. Later: only holding current after every restart until the winding sensor shows it is cool enough. The winding sensor is then required for full current.
 
 ## Latch reset: the motor stays off unless firmware acts
 
