@@ -11,6 +11,8 @@
 
 #![no_std]
 
+#[cfg(feature = "bench")]
+pub mod calibration;
 pub mod can;
 pub mod clock;
 pub mod driver;

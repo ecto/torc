@@ -174,8 +174,11 @@ the motor down by commanding 0 A or by disabling, and let friction stop it.
 driving the other way.
 
 0. The encoder's self-calibration comes before all this, because it shifts the
-   angle: bridge off, shaft turned from outside at a steady 400 to 800 rpm, then the
-   board off and on. The firmware cannot start it yet.
+   angle. Bench build, `torc-bench calibrate`, shaft turned from outside at a steady
+   speed, 440 to 720 rpm with the encoder's factory setting. With the gearbox on, turn
+   its output. The bridge stays off until the board is powered off and on. On an
+   MT6835 a person connects the CAL_EN pad to 3.3 V when the tool says so, and takes
+   it off at the end. Do it twice and compare the offsets found in step 2.
 1. Bench build, bridge off. Turn the shaft by hand, forwards as the robot means it.
    Note which way the encoder counts.
 2. **Fixed-angle current, 2 A.** The field turns slowly forwards and back, and the
@@ -235,7 +238,7 @@ Thermocouples on the hottest FET, on U1 and next to the temperature sensor.
 | Bus calibration stored per board | 4 | done, simulated. `torc-bench new` makes the record |
 | A tool on the computer: sends commands, shows and records all frames | 4 on | [torc-bench](../torc-bench/README.md), simulated. Its CAN socket is only compiled |
 | Motor data and "angle checked" from outside the repository | 6, 7 | done, simulated. `torc-bench new` and `angle` |
-| Encoder self-calibration: start it, show its state | 7.0 | not started |
+| Encoder self-calibration: start it, show its state | 7.0 | done, simulated. `torc-bench calibrate` |
 | A current limit per motor that ends a stall in time | 7, 9 | done, simulated. One value for the whole winding, starts cold after a reset |
 | Pins, shunt values, gains, trip latch | 2 on | waits for the final netlist |
 

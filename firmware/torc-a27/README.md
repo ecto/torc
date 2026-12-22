@@ -15,7 +15,7 @@ cargo test --test netlist -- --ignored                       # pins against the 
 |---|---|
 | (none) | Motor and board data come from their own flash page. Without a valid record the bridge timer never starts |
 | `example-motor` | Made-up motor instead of the record, for simulation. Never run a motor with it |
-| `bench` | Bench only: current along a fixed angle, at most 3 A for 10 s, to find how the encoder is mounted. Visible in CAN frame 0x300. A normal build cannot be switched into it. Also low limits: arms from 26 V, overvoltage at 52 V, and a peak current of 2 A, or `TORC_BENCH_AMPS=1` to `30` when building |
+| `bench` | Bench only: current along a fixed angle, at most 3 A for 10 s, to find how the encoder is mounted. Also the encoder's self-calibration, with the bridge off. Visible in CAN frame 0x300. A normal build cannot be switched into it. Also low limits: arms from 26 V, overvoltage at 52 V, and a peak current of 2 A, or `TORC_BENCH_AMPS=1` to `30` when building |
 | `internal-clock` | Ignore Y1. The drive will not arm and CAN stays silent |
 
 ## What turns the bridge off
@@ -71,7 +71,9 @@ it is what checks the angle.
 "Angle checked" is only given by a second run of the fixed-angle check that agrees
 with the stored mounting and with the direction a person saw when turning the shaft
 by hand. Storing a mounting clears it. **The board cannot notice a changed motor or
-encoder.** A person has to clear it then, and after the encoder calibrated itself.
+encoder.** A person has to clear it then. The encoder's self-calibration through `torc-bench`
+clears it in the file, but **the board's flash keeps the old record until someone
+writes the new one**.
 
 **Stall.** The motor's limit counts all current, also what makes no torque. So it
 also ends the peak of a joint that is held still, or that locks and swings because

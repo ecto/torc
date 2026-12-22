@@ -16,6 +16,7 @@ cargo run --release -- watch --log first.csv
 | `watch` | Shows what the drive reports | nothing |
 | `torque AMPS SECONDS` | Torque current for a time | yes, after you type yes |
 | `angle RECORD` | Encoder direction by hand, then two runs along a fixed angle; stores the mounting as "angle checked" if all agree. Needs a bench build | yes, after you type yes |
+| `calibrate RECORD --encoder mt6826s` or `mt6835` | The encoder's self-calibration, bridge off, while somebody turns the shaft. Takes back "angle checked" when it starts. Needs a bench build | yes, after you type yes, but nothing that turns the bridge on |
 | `new RECORD` | Makes a record from a motor file, the chip's serial number and the motor's | nothing |
 | `show RECORD` | Shows a record | nothing |
 | `clear RECORD` | Takes back "angle checked" | nothing |
@@ -27,6 +28,9 @@ cargo run --release -- watch --log first.csv
 - One loop sends and listens. If the program hangs, is killed or suspended, the
   drive hears nothing and turns off after 0.1 s. After such a gap the program does not
   carry on.
+- Ctrl-C at a question quits.
+- If it goes silent during a calibration, the drive cancels it. It cannot cancel one
+  started by the MT6835's pin.
 - At the end, after an error, a crash or Ctrl-C it sends "off".
 - It stops when the drive reports a fault or stops reporting. It never clears faults.
 

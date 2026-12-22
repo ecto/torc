@@ -1,6 +1,6 @@
 //! The bench steps, in terms of a [`Link`].
 
-use crate::link::{Ask, Bus, Error, Link};
+use crate::link::{Ask, Bus, Error, Link, View};
 use std::time::Duration;
 use torc_control::mounting::{self, Mounting, Sample};
 use torc_control::record::Record;
@@ -77,4 +77,114 @@ pub fn check_angle<B: Bus>(link: &mut Link<B>, record: &mut Record, counts_down:
         Ok(false) => Err(Error::Refused("the second run gave another angle than the first".into())),
         Err(e) => Err(Error::Refused(format!("the second run failed: {e:?}"))),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Encoder {
+    /// Started through a register.
+    Mt6826s,
+    /// Started by a person, who connects CAL_EN to 3.3 V.
+    Mt6835,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Moment {
+    /// The shaft has to turn at a steady speed between these [rpm].
+    Turn(f32, f32),
+    /// From here on the stored mounting is void.
+    Starting,
+    ConnectPin,
+    Running,
+    /// Done, but the encoder still stores the result.
+    Storing,
+}
+
+/// Look at the encoder's calibration for this long, or until `until` is true.
+fn watch<B: Bus>(link: &mut Link<B>, start: bool, seconds: f32, mut until: impl FnMut(&View) -> bool) -> Result<bool, Error> {
+    let end = link.now() + Duration::from_secs_f32(seconds);
+    while link.now() < end {
+        link.calibrate(start)?;
+        if until(link.view()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The encoder's self-calibration, with the bridge off and the shaft turned from
+/// outside. `tell` hears what happens; if it fails, nothing further is started.
+/// Afterwards the board has to be powered off and on.
+pub fn calibrate<B: Bus>(
+    link: &mut Link<B>,
+    encoder: Encoder,
+    mut tell: impl FnMut(Moment) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let refused = |why: &str| Err(Error::Refused(why.into()));
+    link.find()?;
+    if !link.view().bench {
+        return Err(Error::NotBench);
+    }
+    if link.view().state == torc_control::State::Running {
+        return refused("the bridge is on");
+    }
+    if !watch(link, false, 2.0, |v| v.calibration.status.is_some())? {
+        return refused("the encoder does not answer");
+    }
+    let progress = link.view().calibration;
+    if progress.blocked || progress.status != Some(0) {
+        return refused("the encoder was calibrated since power-on, or CAL_EN is high. Power off and on first");
+    }
+
+    // Data sheets: 3200 to 6400 rpm for 0, half of that for each step up.
+    let slowest = 3200.0 / (1 << progress.range.unwrap_or(0)) as f32;
+    let (low, high) = (1.1 * slowest, 1.8 * slowest);
+    tell(Moment::Turn(low, high))?;
+    // Two seconds in a row.
+    let mut since = None;
+    let mut now = link.now();
+    let steady = watch(link, false, 120.0, |v| {
+        now += Duration::from_millis(20);
+        let rpm = v.speed.abs() * 60.0 / std::f32::consts::TAU;
+        if !(low..=high).contains(&rpm) {
+            since = None;
+            return false;
+        }
+        now - *since.get_or_insert(now) >= Duration::from_secs(2)
+    })?;
+    if !steady {
+        return refused("the shaft did not turn at a steady speed in that range. Nothing was started");
+    }
+
+    tell(Moment::Starting)?;
+    let start = encoder == Encoder::Mt6826s;
+    if !start {
+        tell(Moment::ConnectPin)?;
+    }
+    if !watch(link, start, if start { 2.0 } else { 60.0 }, |v| v.calibration.status.is_some_and(|s| s != 0))? {
+        return refused("the calibration did not start");
+    }
+    tell(Moment::Running)?;
+
+    // The speed is no guide from here: no data sheet says that the angle stays valid.
+    // Three times the turns the MT6835 needs, at the slowest speed.
+    let mut lost = 0;
+    let mut failed = false;
+    let ended = watch(link, start, 3.0 * 64.0 * 60.0 / slowest, |v| {
+        lost = if v.calibration.status.is_none() { lost + 1 } else { 0 };
+        failed = v.calibration.status == Some(2);
+        failed || lost > 25 || v.calibration.status == Some(3)
+    })?;
+    if failed {
+        return refused("the encoder reports a failed calibration. Power off and on, and turn it more steadily");
+    }
+    if !ended {
+        return refused("the calibration did not end. Power off and on");
+    }
+    if lost > 0 {
+        return refused("the encoder stopped answering. Power off and on");
+    }
+    tell(Moment::Storing)?;
+    // The data sheet asks for more than 6 s.
+    watch(link, start, 8.0, |_| false)?;
+    Ok(())
 }

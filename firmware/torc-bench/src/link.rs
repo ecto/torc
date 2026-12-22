@@ -5,6 +5,7 @@ use std::fmt;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use torc_a27_firmware::calibration::Progress;
 use torc_control::{Faults, State};
 
 pub trait Bus {
@@ -85,6 +86,8 @@ pub struct View {
     pub i_d: f32,
     /// Encoder reports so far.
     pub readings: u32,
+    /// Of the encoder's calibration. Only while [`Link::calibrate`] asks for it.
+    pub calibration: Progress,
 }
 
 /// What to ask of a running drive.
@@ -124,6 +127,7 @@ impl<'a, B: Bus> Link<'a, B> {
             encoder: 0,
             i_d: 0.0,
             readings: 0,
+            calibration: Progress::default(),
         };
         Self { bus, node, seq: 0, live: false, view, status_at: None, motion_seen: false, interrupted, log }
     }
@@ -180,6 +184,7 @@ impl<'a, B: Bus> Link<'a, B> {
                     (v.encoder, v.i_d) = (encoder, i_d);
                     v.readings += 1;
                 }
+                Some(Report::Calibration(progress)) => v.calibration = progress,
                 None => {}
             }
         }
@@ -198,6 +203,15 @@ impl<'a, B: Bus> Link<'a, B> {
             }
         }
         Err(Error::Silent)
+    }
+
+    /// Ask about the encoder's calibration, or start it, and listen for 20 ms. Never
+    /// turns the bridge on. When these stop, the drive cancels what it started.
+    pub fn calibrate(&mut self, start: bool) -> Result<(), Error> {
+        self.seq = self.seq.wrapping_add(1);
+        self.send(frames::calibrate(self.node, self.seq, start))?;
+        self.listen(Duration::from_millis(20))?;
+        if self.heard() { Ok(()) } else { Err(Error::Silent) }
     }
 
     fn off(&mut self) -> io::Result<()> {
