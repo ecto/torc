@@ -129,7 +129,7 @@ Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was f
 
 ### First power-up
 
-1. With nothing connected to the board, check polarity at the plug with a meter. **The chamfered end is -. + is the power contact farthest from the two signal contacts.** Check it against the + and - marks on the connector too, and stop if they disagree.
+1. With nothing connected to the board, check polarity at the plug with a meter, against the **+ and - moulded on the connector housing**. + is the power contact farthest from the two signal contacts. Do not use the chamfer to tell them apart. If the marks and the contact position disagree, stop.
 2. Use a bench supply set to 48 V with its **current limit at 1 A**, no motor connected. Do not connect a battery yet.
 3. If the supply goes into current limit or the voltage stays near zero, switch off at once and check polarity again.
 4. Only then use a fused battery.
@@ -181,7 +181,9 @@ Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was f
 > - **No brake on the board.** The board may then only be used on a supply with a working hardware brake sized for the whole robot's regeneration, and which reports a failed brake. The supply brake must turn on before the board's own regen taper and fault; the levels are still being agreed.
 > - **Supply must be fused; there is no fuse on the board.** Silkscreen: `12S max. Fused supply only, 20 A.` See "Supply fuse and reversed polarity" below.
 > - **Input current limit:** 17 A for up to 1 s, 10 A average over 10 s, in firmware. This is the budget for everything on one supply port, so boards that share a port must share it. Each board has the TPS48111's slow timer (about 22 A) as its own backup.
-> - A joint held up against gravity falls when the board loses power or faults. The board has no holding brake.
+> - **A joint held up against gravity falls when the board loses power or faults.** The board has no holding brake.
+> - **Silent CAN means coast.** In the firmware on `main`, 0.1 s without a new command while running latches a fault and turns the bridge off. The joint is neither damped nor held.
+> - **Accepted limit:** if the supply's brake fails completely, this board can only stop adding energy itself. It cannot keep other motors on the same bus below 60 V.
 
 **Earlier recommendation (superseded, kept for the analysis): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
 
