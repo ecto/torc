@@ -52,8 +52,9 @@ pub const NTC_COUNTS: (f32, f32) = (90.0, 3960.0);
 
 /// Brake bank R30A-C [ohm]. NET: 3 x 220 Ω in parallel.
 pub const BRAKE_OHMS: f32 = 220.0 / 3.0;
-/// Brake bank continuous power [W]. BOM: 2 W each.
-pub const BRAKE_WATTS: f32 = 6.0;
+/// Brake bank continuous power [W]. BOM: 2 W each, and the board allows at
+/// most 14 % long-run duty at 55 V, which is 5.78 W.
+pub const BRAKE_WATTS: f32 = 5.75;
 /// Brake bank pulse energy budget [J]. BOM note: at most 0.5 s full on and 7 J
 /// per resistor. 17.5 J is about 0.5 s at 55 V.
 pub const BRAKE_JOULES: f32 = 17.5;

@@ -5,11 +5,20 @@
 
 use crate::a27;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct Brake {
     /// Energy in the resistors above what they shed continuously [J].
     energy: f32,
     exhausted: bool,
+}
+
+/// Starts with the budget used up. Nothing remembers how hot the resistors were
+/// before a reset, and with a fresh budget a repeating reset under a high bus
+/// would cook them. So the brake first works about 1.5 s after start-up.
+impl Default for Brake {
+    fn default() -> Self {
+        Self { energy: a27::BRAKE_JOULES, exhausted: true }
+    }
 }
 
 impl Brake {
@@ -32,13 +41,38 @@ impl Brake {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
 
     const BAND: (f32, f32) = (53.0, 55.0);
 
+    /// The board's limits: 0.5 s fully on, 14 % in the long run at 55 V.
+    #[test]
+    fn stays_inside_the_board_limits() {
+        let mut brake = cool();
+        let mut on = |seconds: f32| {
+            let ticks = (seconds * a27::PWM_HZ) as u32;
+            (0..ticks).map(|_| brake.update(55.0, BAND, a27::DT) as f64).collect::<std::vec::Vec<_>>()
+        };
+        let first = on(2.0).iter().take_while(|&&d| d > 0.0).count() as f32 * a27::DT;
+        assert!(first < 0.5, "{first} s");
+        let long = on(60.0);
+        let mean = long.iter().sum::<f64>() / long.len() as f64;
+        assert!(mean > 0.12 && mean <= 0.14, "{mean}");
+    }
+
+    /// A brake that has had time to cool.
+    fn cool() -> Brake {
+        let mut brake = Brake::default();
+        for _ in 0..(4.0 * a27::PWM_HZ) as u32 {
+            brake.update(48.0, BAND, a27::DT);
+        }
+        brake
+    }
+
     #[test]
     fn off_below_the_band_full_above() {
-        let mut brake = Brake::default();
+        let mut brake = cool();
         assert_eq!(brake.update(50.4, BAND, a27::DT), 0.0);
         assert!((brake.update(54.0, BAND, a27::DT) - 0.5).abs() < 1e-3);
         assert_eq!(brake.update(58.0, BAND, a27::DT), 1.0);
@@ -46,7 +80,7 @@ mod tests {
 
     #[test]
     fn stuck_high_bus_cannot_cook_the_resistors() {
-        let mut brake = Brake::default();
+        let mut brake = cool();
         let (mut joules, mut longest, mut run) = (0.0f64, 0u32, 0u32);
         let seconds = 60;
         for _ in 0..seconds * a27::PWM_HZ as u32 {

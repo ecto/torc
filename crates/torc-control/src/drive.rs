@@ -175,7 +175,8 @@ pub struct Drive {
     zero: [f32; 3],
     i_q_ref: f32,
     foc: FocState,
-    /// Running average of current squared [A²].
+    /// Running average of current squared [A²]. Only updated while running, so it
+    /// does not cool while the bridge is off. That errs on the safe side.
     heat: f32,
 
     v_bus: f32,
@@ -275,7 +276,14 @@ impl Drive {
     /// a period (20.8 µs) after the sample. So the tick has half a period to
     /// finish, and its duties are centred one full period after its sample.
     pub fn tick(&mut self, raw: &RawInputs) -> Outputs {
-        self.sense(raw);
+        self.prepare(raw);
+        self.finish(raw)
+    }
+
+    /// The second half of [`Drive::tick`]. Call it after [`Drive::prepare`], with
+    /// the same inputs plus the encoder reading.
+    pub fn finish(&mut self, raw: &RawInputs) -> Outputs {
+        self.rotor.update(raw.encoder.ok(), a27::ENCODER_BITS);
         let new_command = self.track_command(&raw.command);
 
         let mut clear_break = false;
@@ -328,8 +336,10 @@ impl Drive {
         }
     }
 
-    /// Scale the slow inputs and update the rotor.
-    fn sense(&mut self, raw: &RawInputs) {
+    /// The first half of [`Drive::tick`]: everything that does not need
+    /// `raw.encoder`, which it ignores. Lets a board use the time in which the
+    /// encoder is still answering.
+    pub fn prepare(&mut self, raw: &RawInputs) {
         self.v_bus = a27::bus_voltage(raw.bus);
         let count = |n: u32, bad: bool| if bad { n.saturating_add(1) } else { 0 };
         self.over_voltage = count(self.over_voltage, self.v_bus >= self.config.limits.bus_over);
@@ -348,8 +358,6 @@ impl Drive {
             self.temperature = a27::temperature(self.temperature_counts);
         }
         self.temperature_tick = (self.temperature_tick + 1) % TEMPERATURE_TICKS;
-
-        self.rotor.update(raw.encoder.ok(), a27::ENCODER_BITS);
     }
 
     /// Returns true if this command is new.

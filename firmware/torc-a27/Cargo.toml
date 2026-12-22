@@ -1,0 +1,33 @@
+[package]
+name = "torc-a27-firmware"
+description = "STM32G431 firmware for the torc A2.7 motor controller."
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ecto/torc"
+
+# Not part of the root workspace: it targets thumbv7em-none-eabihf.
+[workspace]
+
+[features]
+# Run from the internal 16 MHz oscillator, for bench work on a board without
+# Y1. The drive then refuses to arm and CAN stays silent.
+internal-clock = []
+# Build in a made-up motor so the whole firmware compiles. Never run a motor with it.
+example-motor = []
+
+[dependencies]
+torc-control = { path = "../../crates/torc-control" }
+torc-foc = { path = "../../crates/torc-foc" }
+stm32-metapac = { version = "21", features = ["stm32g431cb"] }
+
+[target.'cfg(target_os = "none")'.dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+stm32-metapac = { version = "21", features = ["stm32g431cb", "rt"] }
+
+[profile.release]
+debug = true
+lto = "fat"
+codegen-units = 1
+opt-level = 3
