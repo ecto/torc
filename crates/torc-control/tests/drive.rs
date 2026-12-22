@@ -423,6 +423,43 @@ fn open_bus_on_board_capacitance_ends_in_a_fault() {
     }
 }
 
+/// A supply has held the bus up until the brake stopped, and then sits between
+/// the brake's band and the clear level. The drive may arm there without its
+/// brake. Regeneration must then still end in a fault, not in a running bridge.
+#[test]
+fn regeneration_without_the_brake_ends_in_a_fault() {
+    for (supply, resting) in [(54.6, 53.2), (58.8, 53.9)] {
+        for i_q in [-5.0, -10.0, -20.0, -40.0] {
+            let mut rig = Rig::ready();
+            rig.raw.bus = a27::counts::bus_voltage(supply);
+            rig.rest(30.0);
+            assert_eq!(rig.out.brake, 0.0);
+            rig.v_bus = resting;
+            rig.run(0.01);
+            rig.clear(); // 58.8 V is a fault
+            rig.run(0.3);
+            rig.rest(1.0);
+            rig.motor.omega = 300.0;
+            rig.run(0.01);
+            rig.start(0.0);
+            rig.open_bus = Some(92e-6);
+            rig.raw.command.i_q = i_q;
+            let mut highest = 0.0f32;
+            for _ in 0..4800 {
+                rig.tick();
+                assert_eq!(rig.out.brake, 0.0, "the brake is stopped");
+                highest = highest.max(rig.v_bus);
+            }
+            println!("from {resting} V, i_q {i_q} A: bus peaked at {highest:.1} V");
+            assert!(rig.drive.faults().contains(Fault::OverVoltage), "peak {highest} V");
+            rig.assert_latched(Fault::OverVoltage, |rig| {
+                rig.open_bus = None;
+                rig.v_bus = 48.0;
+            });
+        }
+    }
+}
+
 // --- Every way to turn off ---
 
 #[test]
