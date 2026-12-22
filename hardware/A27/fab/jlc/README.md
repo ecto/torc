@@ -91,6 +91,13 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 - The brake (3× 220 Ω, about 49 W at 60 V, about 6% long-run duty) depends on firmware. With the MCU halted or in reset it does nothing.
 - `SIMULATION-REPORT.md` pass 4 calls an 82.8 V hard-plug peak a PASS against the 100 V FETs only. That peak exceeds U6 (70 V) and U2 VM (80 V), so the PASS should not be relied on.
 
+> **Current proposal (supersedes the single 51 V clamp below; not implemented, needs approval):** option C with **two 5.0SMDJ54A in parallel** (Liown C2990374, 2,290 in LCSC stock, $0.22), U7 on a floating ground, and brake resistor R30C removed to make room.
+> - **Keeps the 60 A rating.** With the two parts at opposite ends of their tolerance, the bus reaches 74 V at 60 A (81 V hot) and 76 V at the 69 A trip (83 V hot). The busier part takes 3.2 / 3.6 kW against about 4.5 kW available hot. At 90 A it is at its limit (4.7 kW).
+> - **Why not limit the trip to 45 A:** the on-chip comparators see only current into the motor, so they cannot guarantee it.
+> - **Why 54 V parts:** breakdown is 60 V minimum at 25 C, above the 57.5 V at which the firmware's 56 V fault can arrive (+/-1.5 V reading error). A 51 V part can start conducting at 56.7 V.
+> - **Fit (land and body check only, not routed):** (13.5, 14.3) turned 90 degrees and (15.3, 47.8). C31, C32, R1, R2, R4 and TP1 move; C31 moves about 16 mm. **R30C has no other site**, so the brake drops to two resistors: 110 Ohm, two thirds of today's power. No nearby site was found for the small VBUS48 clamp either.
+> - **Cost at 100:** about +$0.48 in parts.
+
 **Recommendation for Cam (updated 2026-12-22): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
 
 Worst case used: all bridge FETs turn off at 60 A peak with the battery disconnected, so 60 A flows into VM. Bus capacitors are ignored (they only help). Clamp voltages are datasheet maximum at 25 C, interpolated between breakdown and rated current. At about 100 C add roughly 6 V (typical TVS drift).
@@ -146,7 +153,7 @@ The TVS datasheets guarantee a maximum clamp only at 25 C: **82.4 V at 60.7 A**.
 #### Energy, repetition and fit
 
 - **The 0.27 J figure above is too low.** It assumed 100 uH and a stationary motor. The real motor's inductance is higher, and a spinning motor's back-EMF keeps adding energy while the current decays.
-- **One 5 kW TVS is not enough at 60 A with a hot board:** about 5.4 kW needed against about 4.7 kW available at 100 C for the longer pulse. At 45 A it is about 3.8 kW against 5.1 kW, with the bus at 77 V (85 V hot). **So one clamp supports a bridge trip of at most 45 A.** The 60 A rating needs two TVS or a larger package, and only one SMC site was found.
+- **One 5 kW TVS is not enough at 60 A with a hot board:** about 5.4 kW needed against about 4.7 kW available at 100 C for the longer pulse. At 45 A it is about 3.8 kW against 5.1 kW, with the bus at 77 V (85 V hot). See the current proposal above for the two-clamp version.
 - **Repeated events:** at most one per 5 seconds, latching off after three, until measured.
 - **FET overshoot:** the TVS lead inductance adds under 0.1 V, because the bus capacitors limit its current rise to a few A/us. The bridge loop (5.7-10.6 nH estimated on A2.2) can add about 24 V at 45 A or 32 V at 60 A if a FET switches at 3 A/ns (assumed). That is acceptable at the 57 V maximum software fault level, but **not on top of a clamped bus: 85 + 24 = 109 V.** The bridge must therefore stay off during a clamp event.
 - **Fit (land and body check only, not routed):** the SMC part does not fit in D4's present place. It fits at about (14, 15) turned 90 degrees, only if C32 moves to about (14, 9). The follower, Zeners, R and C fit beside U2 and U6. U2 and U6 are about 20 mm apart, so the 60 V rail between them still has to be routed.
