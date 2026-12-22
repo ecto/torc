@@ -1,6 +1,6 @@
-# A27 design basis (2026-12-22): PAUSED, DO NOT ORDER
+# A27 design basis (2026-12-22): IN PROGRESS, DO NOT ORDER
 
-A27 is paused on paper. No joint needs it today. The stated future need is 30 A peak, which points to **option 4** below. Recommended to Cam, not yet approved. No routing until a motor needs the board.
+Work resumed on 2026-12-22: Cam wants the board finished. The stated need is 30 A peak, so **option 4** below is the working target. Cam has not picked an option by name. Routing starts once the blocking open items are closed and the outline is agreed. Ordering needs separate approval.
 
 **Nothing here has been measured.** Each figure is marked:
 - **S** = simulated (circuit simulation of the board, or a separate current-growth simulation)
@@ -39,7 +39,9 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 - **Input clamps:** 5.0SMDJ58A and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
 - **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below.
 - **Hardware cut-off:** two TLV9024 quad comparators as window comparators on the three current amplifiers and on their sum, a latch, and a buffer that forces all six gate inputs low. Amplifier gain 20. About 2-4 us from a visible crossing to bridge off (E).
-- **Trip:** firmware needs at least 34 A for 30 A peak (assumes 2 A of switching noise, not measured). Worst turn-off current is then about 44 A, against a limit of about 45 A with 19 capacitors (C). **Almost no margin.** At gain 20 the amplifiers are linear only to about 35 A, so the trip also sits at the edge of their range. Settle capacitor count, gain and shunt value together.
+- **Trip:** firmware needs at least 34 A for 30 A peak (assumes 2 A of switching noise, not measured). Worst turn-off current is then about 44 A, against a limit of about 45 A with 19 capacitors (C). **Almost no margin.** Two proposals, neither confirmed:
+  - **Gain 10 with the 2 mOhm shunts already in the BOM:** linear to about 70 A instead of 35 A, so the trip no longer sits at the edge of the range (C). Firmware has to accept the coarser reading.
+  - **22 capacitors instead of 19:** the limit scales to about 52 A (C), about 7 A above the worst turn-off current. About $1.65 more per board. Not in the fit check.
 - **No brake on the board.** R30A-C, Q9, U9, C49, R31, R32 and R40 go.
 - **J4 and J5:** corrected lands and CAN order as in `fab/jlc/README.md`.
 
@@ -133,7 +135,7 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
 11. **Motor inductance** must be measured before any motor runs at full rating.
 12. **D6:** three parts lists name three different LEDs: `torc-a27-bom-lcsc.csv` XL-1515RGBC-WS2812B (C48586673), `fab/jlc/torc-a27-jlc-bom.csv` SK6805-EC15 (C2890035), `fab/torc-a27-bom-circuithub.csv` IN-PI15TAT5R5G5B. The first is the newest choice, because the SK6805 needs 0.78 x VDD at its data input, more than U1 can guarantee. The footprint is drawn for the SK6805, and the pinouts differ. Settle the part, then its footprint and rotation, and make all lists agree.
-13. **Cut-off time:** see "Firmware answers". The hardware cut-off's growth simulation assumed a shunt is readable 1.6 us after its low side is commanded on. At gain 20 settling takes 1 us, 0.5 us longer than at gain 10, so it needs a rerun.
+13. **Cut-off time:** see "Firmware answers". The hardware cut-off's growth simulation assumed a shunt is readable 1.6 us after its low side is commanded on. Rerun at 1.6, 2.1 and 2.6 us for a 34 A trip (S, 2 and 4 us cut-off delay, two seeds, one case at half step): 44.1-44.7 A at turn-off. **Settling time changes it by 0.2 A at most.** Same simulation as before, so still not an independent check.
 14. **Polarity section of the README:** independent check requested, no answer yet.
 
 ## Firmware answers (2026-12-22, draft PR #10, `firmware/torc-a27/NOTES.md`)
@@ -153,14 +155,14 @@ Not measured on hardware; cycle counts come from a CPU emulator.
 
 ## Simulations that were requested but never run
 
-Dropped when A27 was paused. Do not count these as checked:
+Dropped during a short pause on 2026-12-22 and requested again. Do not count these as checked:
 - an independent check of the hardware cut-off (the figures above come from one simulation only)
 - bus ripple and the error it causes in the bus reading
 - reversed supply, including the 5.0SMDJ58A
 - several boards on one bus with the supply brake, on the board model
 - the 2.2k plug-in bypass with its release circuit, and the freeze detector
 
-## Picking this up again
+## Steps to finish
 
 1. Confirm the needed current, the outline and the height with the motor side.
 2. Close items 1-5 on paper and in simulation.

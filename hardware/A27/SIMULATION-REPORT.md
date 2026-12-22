@@ -1,6 +1,6 @@
 # torc A2.7b Pre-Fab Electrical, Copper & Thermal Simulation Report
 
-> **A27 is paused, and the 40 A RMS / 60 A peak figures below are superseded.** Current design basis: `DESIGN-BASIS.md`.
+> **A27 is being redesigned, and the 40 A RMS / 60 A peak figures below are superseded.** Current design basis: `DESIGN-BASIS.md`.
 
 **Board under test:** `hardware/A27/torc-a27.vcad` (`torc-a27b` patched build: 103 footprints, 76 routed electrical nets / 105 KiCad netlist nodes, 2,061 traces, 450 vias, 2 filled copper zones `In1.Cu` `GND` + `In2.Cu` `VM`, 4-layer 60 mm disc, 2 oz outer / 1 oz inner).  
 **Simulator:** Native Rust `vcad-ecad-sim` (SPICE2 Trapezoidal MNA, microstrip/differential-pair impedance, via thermal resistance, STM32G4 pinmux + widest-path copper bottleneck audit) — source in `hardware/source/torc_a27_sim.rs`.  
