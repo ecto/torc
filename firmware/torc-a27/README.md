@@ -47,6 +47,11 @@ The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.
 
+## Timing
+
+One interrupt per 24 kHz period, started by the ADC trigger at the counter's
+peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
+
 ## Status LED
 
 | D6 | Meaning |
@@ -57,11 +62,6 @@ lets them cool first. A high bus in that time is not braked.
 | Blinking yellow, about 10 times a second | Wrong option bytes, refuses to run |
 | Dark | No firmware, or no 5 V: the debug port's 3.3 V does not power the LED |
 | Steady blue | The firmware has stopped. The LED keeps its last colour |
-
-## Timing
-
-One interrupt per 24 kHz period, started by the ADC trigger at the counter's
-peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
 
 ## Before the first power-up
 
