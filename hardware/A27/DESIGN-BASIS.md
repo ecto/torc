@@ -39,7 +39,7 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 - **Input clamps:** 5.0SMDJ58A and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
 - **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below.
 - **Hardware cut-off:** two TLV9024 quad comparators as window comparators on the three current amplifiers and on their sum, a latch, and a buffer that forces all six gate inputs low. Amplifier gain 20. About 2-4 us from a visible crossing to bridge off (E).
-- **Trip:** about 33 A nominal for 30 A peak. Worst turn-off current about 43 A, against a limit of about 45 A with 19 capacitors (C).
+- **Trip:** firmware needs at least 34 A for 30 A peak (assumes 2 A of switching noise, not measured). Worst turn-off current is then about 44 A, against a limit of about 45 A with 19 capacitors (C). **Almost no margin.** At gain 20 the amplifiers are linear only to about 35 A, so the trip also sits at the edge of their range. Settle capacitor count, gain and shunt value together.
 - **No brake on the board.** R30A-C, Q9, U9, C49, R31, R32 and R40 go.
 - **J4 and J5:** corrected lands and CAN order as in `fab/jlc/README.md`.
 
@@ -79,7 +79,7 @@ Accepted as a requirement. **Evidence is missing, and it is needed before any or
 
 ## Bus voltage levels
 
-Working basis, agreed in writing by the supply side. **Not agreed by firmware yet, so not final.**
+Working basis, agreed in writing by the supply side. **Firmware accepts it only while the supply brake works, not as the plan for a failed brake. Not final.**
 
 | Real voltage | Nominal | Range |
 |---|---|---|
@@ -95,6 +95,7 @@ Working basis, agreed in writing by the supply side. **Not agreed by firmware ye
 | VM clamp starts | 60.0 min at 25 C | about 58.5 at 0 C (E) |
 
 - Board levels assume a +/-2 % reading, except the 58.8 V row. **+/-1.5 % is the requirement.** If firmware cannot reach it, keep the levels, drop the motoring delay (up to 10 ms above 58.1 V) and raise the question again.
+- **With a failed supply brake these levels do not keep motoring boards alive** (S, firmware's simulation, two braking and two motoring boards): the motoring ones faulted in every case from 1 to 5 mF when readings differed by +/-1.5 %, even with the 10 ms delay. A board reading 1.5 % low lets the bus reach 58.4 V, which one reading 1.5 % high sees as 59.3 V, above the 58.8 V immediate fault. With equal readings it works from 1 mF (2 x 10 A) or 3 mF (2 x 20 A). So the regen limit sent by the supply has to do this job.
 - **Known behaviour:** on long cables above about 15 A the taper can start before the supply brake has taken over, and braking weakens. The fault stays at least 1.1 V clear (C).
 - A cold clamp can conduct below the fault level. It warms and limits itself after about 0.4 J at 0 C and 1.1 J at -20 C (C, checked twice).
 - The supply brake needs at least 1,000 uF at end of life. It does not exist yet.
@@ -114,16 +115,31 @@ Working basis, agreed in writing by the supply side. **Not agreed by firmware ye
 2. **Overvoltage detector hysteresis:** it reconnects about 170 us after a trip with VM still about 6 V higher (S). No values chosen.
 3. **Short on VM at plug-in (blocker):** Q7 goes about 50 times over its safe area (S). Proposal: 2.2k from VBUS48 to VM, and INP released only once VM is above about 3 V. About 110 ms to charge, 1.2 W into a permanent short (C, scaled from a 10k run), so the resistor needs a larger package. The release circuit is not designed, and a short that appears only at a higher voltage is missed.
 4. **Supply current added at turn-off:** with 17 A still arriving, 14 capacitors allow only about 30 A (C). Simulation was requested; no result yet.
-5. **Bus reading within +/-1.5 %** and averaging: ripple is estimated at 4-8 V peak to peak (E). BUS_MON filters only 21 us.
+5. **Bus reading within +/-1.5 %:** needs VREFINT correction plus one calibration point per board: 1.4 % with all errors added (C, firmware). VREFINT alone gives 2.4 % added up, so **the +/-2 % ranges above are not guaranteed without calibration either.** Ripple is estimated at 4-8 V peak to peak (E); averaging over a period is possible and adds about 21 us plus the wait for the next tick.
 6. **Board growth** and routing with full power copper; `POWER-COPPER.md` gate.
 7. **Reversed supply:** TVS survival against the fuse is likely but not proven. Not simulated.
 8. **Resistive faults below about 20 A**, see hard shorts.
 9. **30 A continuous heating** and the RMS rating at the new size: not checked.
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
 11. **Motor inductance** must be measured before any motor runs at full rating.
-12. **D6:** the XL-1515 LED needs a 180 degree rotation or its own footprint.
-13. **Firmware has not answered** on the levels, the reading accuracy, the cut-off, the fixed current cap or a controlled stop.
+12. **D6:** the two BOMs name different LEDs (JLC: SK6805-EC15; the other: XL-1515RGBC-WS2812B) with different pinouts. Pick one, then check rotation and footprint against its data sheet.
+13. **Cut-off time:** see "Firmware answers". The hardware cut-off's growth simulation assumed a shunt is readable 1.6 us after its low side is commanded on. At gain 20 settling takes 1 us, 0.5 us longer than at gain 10, so it needs a rerun.
 14. **Polarity section of the README:** independent check requested, no answer yet.
+
+## Firmware answers (2026-12-22, draft PR #10, `firmware/torc-a27/NOTES.md`)
+
+Not measured on hardware; cycle counts come from a CPU emulator.
+
+- **From crossing the trip to gates off, worst case:** about 54 us on `main`; about 45 us with PR #10; about 24 us at 48 kHz PWM (E, not built). The comparators in U1 take about 1.1 us, but only for current into the motor while its low side is on, and up to about 42 us when the phase is hidden.
+- **10 us cannot be guaranteed with shunts under the low-side FETs, by any comparator.** That needs current sensing in the phase wires, estimated at 2-4 us. No part chosen. Option 4 accepts the hidden time instead, which is where its 8.5 A of growth comes from.
+- **At full modulation** one high side stays on for up to 40.6 us and two for up to 38.0 us. All three low sides are on together for only 1.0 us.
+- **Frozen duties** keep switching. The main loop stops the bridge after 4 missed periods, and the watchdog after about 8 ms if that is dead too.
+- **Hardware cut-off wiring:** the buffer forces the gates off, and the latch also pulls nFAULT low (open drain) so TIM1 breaks. PC13 reads which of the two it was.
+- **Gate driver FET monitor:** 0.6 V, 2 us, about 150 A cold. Short circuits only.
+- **Bus current sign** is usable above about 1 A.
+- **Fixed bus current cap:** 5-6 % error, so 7 A means up to about 7.4 A steady, settling in roughly 0.2 ms. Overshoot is not simulated, so do not count on a port total of 24 A in the first millisecond. Reporting cap and position while disabled is possible.
+- **Zero regen limit:** the board can still brake by as much as the windings turn into heat.
+- **CAN silence:** the 0.1 s timeout is always on, the host cannot change it, and only a new motion command resets it. Firmware would prefer a stop within the limits, then low sides held on so that a loaded joint sinks slowly. That damps, it does not hold. Not built.
 
 ## Picking this up again
 
