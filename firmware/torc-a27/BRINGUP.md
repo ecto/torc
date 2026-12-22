@@ -21,27 +21,46 @@ not raise a limit to get past a step.
   adapter isolated.
 - 0.1 % voltmeter, current clamp for DC, thermocouple, CAN adapter (1 Mbit/s).
 - Emergency stop: a switch that cuts the supply. Firmware does not count as one.
-- From step 5 on: eye protection, a cover over the board, and a second person.
+
+**Before each step,** set this and have this ready. The switch is the one that cuts
+the supply: always within reach, tried once before the step.
+
+| Step | Supply limit | Have ready |
+|---|---|---|
+| 1 | no supply | magnifier, meter |
+| 2 | probe only, 3.3 V, 100 mA | bus and USB unplugged |
+| 3 | 0.2 A | switch, eye protection, thermometer |
+| 4 | 0.2 A | switch, eye protection, no motor connected |
+| 5 | 0.3 A | switch, eye protection, cover, second person |
+| 6 | 0.3 A for the first test, then 1 A, 2 A from 10 A phase current, 5 A from 20 A | the same, inductors on a surface that does not burn, fire extinguisher |
+| 7 | 1 A | the same, **motor clamped, nothing on the shaft**, hair and sleeves away |
+| 8 | 2 A, raised only as far as the test needs | the same, brake chopper tested on its own, rotating parts covered |
+| 9 | 5 A | the same as 6 or 7, thermocouples fixed, never leave it alone |
+
+The limits for steps 6 to 9 are estimates. If one is reached, find out why before
+raising it.
 
 ## 1. No power
 
 | Check | Expect |
 |---|---|
 | Parts and orientation against the placement drawing | U1, U2, U7, Q1-Q8, D6, both clamps right way round |
-| VBUS48, VM, 12 V, 5 V, 3.3 V to ground, both polarities | no short. VM to ground above 10 kΩ once charged |
+| VBUS48, VM, VGLS (about 11 V), 5 V, 3.3 V to ground, both polarities | no short |
 | Each phase to VM and to ground, diode test | one diode drop one way, open the other. All three alike |
 | Each gate to its source | no short, all six alike |
 
 ## 2. Processor only
 
-Power 3.3 V from the debug probe. Nothing else is connected.
+Power 3.3 V from the debug probe, at most 100 mA. Nothing else is connected: **never
+the probe's supply together with the bus or USB.** Only on a board with the diode
+from 3.3 V to U5's input (P).
 
 1. Read the chip's identity.
 2. Program and read back the option bytes: nSWBOOT0 = 0, nBOOT0 = 1.
 3. Flash the build without a motor. It never starts the bridge timer.
 4. Read back: ENABLE low, all six gate inputs low.
 
-The LED stays dark, because it runs from 5 V.
+The LED stays dark or glows faintly.
 
 ## 3. First bus voltage
 
@@ -88,8 +107,10 @@ ENABLE low and turn the LED steady yellow:
 26 V (needs the bench limits, see the end), then 48 V. Supply limit 0.3 A.
 Command 0 A, enable.
 
-1. All six gates: level, ringing, **dead time at least 0.3 µs at the FETs in both
-   directions**, no overlap. The gate buffer takes away some of the 0.5 µs (P).
+1. All six gates: level, ringing, **dead time at least 0.2 µs in both
+   directions**, no overlap. Measure from one gate falling below 2 V to the other
+   rising above 2 V. Expect 0.25 to 0.35 µs of the 0.5 µs set, because a gate needs
+   up to 0.36 µs to discharge (P).
 2. Supply current against step 3. A jump means that two FETs conduct together.
 3. Stop the commands: bridge off after 0.1 s, fault shown.
 4. Pull nFAULT low while running: time from pin to all gates low.
@@ -112,12 +133,21 @@ their resistance and inductance as the motor, with a very small flux.
    amplifier outputs at the sampling point: settled?
 5. Move the software trip below the actual current: bridge off. Repeat for every
    phase and both directions.
-6. **Turn-off, at 1, 2, 5, 10, 15 A.** Scope VM. Note the slope in the first
-   microsecond and the peak. Draw the line on to the highest turn-off current
-   (52 A, P). **Go above 15 A only if it stays under 2 V/µs and 88 V there.**
-7. 20, 25, 30 A, each at most 0.5 s, with a minute between.
-8. Hardware trip (P): raise the current in 1 A steps, 10 ms each, until it trips.
-   Expect 34.0 to 38.5 A. Stop at 39 A.
+6. **Hardware trip at low current first** (P). 1.0 kΩ across the phase threshold pads
+   lowers the trip from 35.6 to about 9.9 A (±1 A plus shunt and gain error), 470 Ω
+   across the sum pads from about 37.5 to 12.8 A (±3 A). Raise the current in 1 A
+   steps until it trips, every phase, both directions: bridge off, latch set, fault
+   shown. Then remove the resistors and check the real thresholds with a meter.
+7. **Turn-off at 48 V, at 1, 2, 5, 10, 15 A.** Scope VM. The slope in the first
+   microsecond grows in proportion to the current: expect about 0.2 V/µs at 15 A.
+   **Go above 15 A only if it stays under 1.1 V/µs when scaled to 52 A.** The gate
+   driver allows 2 V/µs, but hot, aged and at 59 V the capacitors hold less.
+8. 20, 25, 30 A, each at most 0.5 s, with a minute between. Turn off at each and
+   read slope and peak of VM again. **The peak cannot be scaled up:** the clamp
+   takes over at about 60 V, so 15 A shows about 58 V and says nothing about 52 A.
+   Stop at 88 V.
+9. Hardware trip at its real threshold: raise the current in 1 A steps, 10 ms each,
+   until it trips. Expect 34.0 to 38.5 A. Stop at 39 A.
 
 ## 7. Motor
 
@@ -175,6 +205,5 @@ None of it is written. It waits for the final netlist.
 | Trip latch handling, new shunt and limits | 5, 6 | Planned for the 30 A design |
 | A tool on the computer: sends commands, shows and records all frames | 4 on | There is none |
 
-Nothing here has been checked against a real board. Items for the hardware side:
-which test points exist for the gates, VM, VBUS48 and the latch, and whether the
-debug probe may power 3.3 V on the final board.
+Nothing here has been checked against a real board. The hardware side has checked
+it against the design; whether every test point fits is decided at placement.
