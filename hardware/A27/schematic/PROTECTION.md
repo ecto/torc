@@ -27,10 +27,12 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 - **The supply side switches off:** U7 opens Q7 and Q8 at 35-45 A (6), or after about 5 ms above 22 A (7). VM falls to zero, INP goes low, and Q7 stays off as long as the fault is below about 1.15k (10). Only RBY still feeds it, at most 1.7 W.
 - **It cannot be armed again while the short is there:** U6 needs VM, so U1, U2 and the latch have no supply. With USB plugged in U1 runs, but U2 has no supply and firmware does not arm below 36 V.
 - **Not covered, a part that is only half shorted:** below 22 A neither 6 nor 7 acts. That is the known order blocker (number 8, QT, up to about 1 kW). **So QT's place must also cover both clamps;** to be settled in the layout.
-- **Not switched off by anything on the board: a motor that is still turning.** It drives its short-circuit current through the FETs' body diodes into the short until it stops. The joint brakes hard meanwhile. The capacitors also empty into the short first.
-- **If the short burns itself open,** VM comes back and U7 releases (see the finding below). The board then starts tripped and could be armed with one clamp missing. After U7's latch is drawn it stays off until 48 V is taken away. **Rule: a drive that went silent is not armed again before both clamps have been checked.**
+- **Not switched off by anything on the board: a motor that is still turning.** It drives its short-circuit current through the FETs' body diodes into the short until it stops. The joint brakes hard meanwhile. The capacitors also empty into the short first. Accepted as something the board cannot prevent (audit), so the burn test has to cover it: bench test 21.
+- **If the short burns itself open,** VM comes back and U7 releases (see the finding below). The board then starts tripped and could be armed with one clamp missing. After U7's latch is drawn it stays off until 48 V is taken away. **So firmware has to enforce the check** (audit, 2026-12-22; details to be settled with firmware, not built before the bridge run):
+  - Before arming it stores a mark that survives power loss. After a clean stop it clears it.
+  - Mark still there at power-up: it does not arm until a person confirms at the bench that both clamps were checked. Unplugging while armed triggers this too, and that is intended.
 
-**Open.** Nothing shows it. The next trip then runs on one clamp, bus 82 to 87 V. Audit's limit for that case: at most 100 V at the FETs' pins. The simulation decides whether a check for a missing clamp is needed.
+**Open.** Nothing shows it. The next trip then runs on one clamp, bus 82 to 87 V. Audit's limit for that case: at most 100 V at the FETs' pins. **100 V or less: firmware's mark above is enough. More than 100 V: the board needs a check that finds a missing clamp before arming** (audit).
 
 **At assembly both clamps are fitted by hand, not by the board maker.** On the board they sit in parallel, and a meter only ever sees the lower one.
 
