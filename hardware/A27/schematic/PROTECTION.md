@@ -36,7 +36,7 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 - **No measuring circuit.** It would add about 1 V to every peak, needs three pins where one is free, and brings its own faults.
 - **No mark in firmware and no lock.** It would have locked every drive after each emergency stop. The 48 V cut stays immediate and waits for nothing.
 - **A record instead, kept outside the drive:** one drive goes silent while others on the same supply keep running. In an emergency stop all go silent together, so nothing is recorded. It locks nothing. nerv keeps it (agreed 2026-12-22, not programmed): one drive misses its messages for 100 ms while another on the same port still answers. The drive sends its status every 10 ms. It means "check this drive", because a broken CAN wire looks the same.
-- **What the record cannot show:** a drive alone on its port, and a short that trips the whole port, because then all its drives go silent together. nerv stores the port's trip instead, without knowing the drive. **Proposed to audit:** before that port is switched on again, measure every torc drive on it from VM to GND, unpowered. The shorted one gets three new clamps. If none is shorted, one may have burned open, so each clamp on that port is tested
+- **What the record cannot show:** a drive alone on its port, and a short that trips the whole port, because then all its drives go silent together. nerv stores the port's trip instead, without knowing the drive. What happens then: "A port has cut off" below.
 - **Two missing** is accepted as two faults, as long as nothing burns.
 
 **A clamp can open without shorting first.** [Vishay's note on failed clamps](https://www.vishay.com/docs/88440/failurem.pdf) says most short first, but a large, short pulse can blow the chip apart and open it at once. A shorted one can also burn open afterwards. The drive may keep running after either. The three clamps cover that, so the record above is only a hint, **and the service test is what counts** (audit).
@@ -51,6 +51,21 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 **Service: every 100 operating hours or 6 months,** whichever comes first (audit's judgement, to be changed once there are measurements). Steps 3 and 4 again.
 
 **After an event all three are replaced, not measured:** U7 cut off for overcurrent, or a drive went silent on its own.
+
+**A port has cut off** (audit, 2026-12-22). nerv keeps it off, also after a restart, until a person confirms:
+
+1. Unpowered, measure every torc drive on that port from VM to GND. This finds only a full short. A half-shorted clamp stays the open order blocker.
+2. A shorted drive gets three new clamps. If it is still shorted with them removed, a transistor is broken and the drive is replaced.
+3. **Then test each clamp (steps 3 and 4 above, or the fallback) on every torc drive on that port, also when a shorted one was found.** The surge that broke one clamp went through the others too.
+
+**Silent only because of a watchdog restart: the clamps stay, if all of this holds** (audit). Otherwise it is an event:
+
+- The watchdog is the only reset cause. A power-up or brown-out flag next to it makes it an event.
+- Neither nerv nor another drive on that port saw overcurrent or low voltage around that moment. A clamp can short for a few milliseconds and burn open while U1 lives on its capacitors, hangs, and then reports a clean watchdog restart. If nobody can look it up, it is an event.
+- No USB plugged in. It keeps U1 supplied when VM is gone.
+- It is the first one on this drive since its last service. **After a second one the drive is out until the cause is found.** That is about the firmware, not the clamps.
+
+**Not usable yet:** the present firmware reports "watchdog" whenever that flag is set, even with a brown-out flag next to it. Until it reports the other causes too, every such restart is an event. This decides only about the clamps, not what the robot does while a drive is silent.
 
 ### Testing each clamp on the board (accepted by audit with its fallback, not tried)
 
