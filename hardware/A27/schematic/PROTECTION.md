@@ -20,25 +20,48 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 | 14 | Motor sensor wires: RW1-5, DW1, DW2 | winding touches a sensor wire | current limited to about 5 mA on the signal wire (10k) and 30 mA on the ground wire (2.0k) | by itself; the bridge does not trip |
 | 15 | Bridge overvoltage: R6-R8, ROV1, ROV2, UC4 | VM above 60.5-62.6 V, seen after about 20 us | as 1. The bridge stops feeding braking energy into VM. **No firmware needed** | as 1, once VM is below the level |
 
-## A bus clamp fails (DVM or DVM2)
+## A bus clamp fails (DVM, DVM2, and DVM3 once it is drawn)
 
 **Shorted.** That is a short on VM.
 
 - **The supply side switches off:** U7 opens Q7 and Q8 at 35-45 A (6), or after about 5 ms above 22 A (7). VM falls to zero, INP goes low, and Q7 stays off as long as the fault is below about 1.15k (10). Only RBY still feeds it, at most 1.7 W.
 - **It cannot be armed again while the short is there:** U6 needs VM, so U1, U2 and the latch have no supply. With USB plugged in U1 runs, but U2 has no supply and firmware does not arm below 36 V.
-- **Not covered, a part that is only half shorted:** below 22 A neither 6 nor 7 acts. That is the known order blocker (number 8, QT, up to about 1 kW). **So QT's place must also cover both clamps;** to be settled in the layout.
+- **Not covered, a part that is only half shorted:** below 22 A neither 6 nor 7 acts. That is the known order blocker (number 8, QT, up to about 1 kW). **So QT's place must also cover all three clamps;** to be settled in the layout.
 - **Not switched off by anything on the board: a motor that is still turning.** It drives its short-circuit current through the FETs' body diodes into the short until it stops. The joint brakes hard meanwhile. The capacitors also empty into the short first. Accepted as something the board cannot prevent (audit), so the burn test has to cover it: bench test 21.
-- **If the short burns itself open,** VM comes back and U7 releases (see the finding below). The board then starts tripped and could be armed with one clamp missing. After U7's latch is drawn it stays off until 48 V is taken away. **So firmware has to enforce the check** (audit, 2026-12-22; details to be settled with firmware, not built before the bridge run):
-  - Before arming it stores a mark that survives power loss. After a clean stop it clears it.
-  - Mark still there at power-up: it does not arm until a person confirms at the bench that both clamps were checked. Unplugging while armed triggers this too, and that is intended.
+- **If the short burns itself open,** VM comes back and U7 releases (see the finding below). The board then starts tripped and can be armed with one clamp missing. After U7's latch is drawn it stays off until 48 V is taken away.
 
-**Open.** Nothing shows it. The next trip then runs on one clamp, bus 82 to 87 V. Audit's limit for that case: at most 100 V at the FETs' pins. **100 V or less: firmware's mark above is enough. More than 100 V: the board needs a check that finds a missing clamp before arming** (audit).
+**Open.** Nothing on the board shows it, and with a third clamp nothing has to: one missing then leaves two. Decided by audit, 2026-12-22:
 
-**At assembly both clamps are fitted by hand, not by the board maker.** On the board they sit in parallel, and a meter only ever sees the lower one.
+- **A third clamp, DVM3, in parallel. Not drawn yet,** it waits for the bridge run. Limits for three, two and one working clamp: `../PHASE-SENSING.md`, last section.
+- **No measuring circuit.** It would add about 1 V to every peak, needs three pins where one is free, and brings its own faults.
+- **No mark in firmware and no lock.** It would have locked every drive after each emergency stop. The 48 V cut stays immediate and waits for nothing.
+- **A record instead, kept outside the drive:** one drive goes silent while others on the same supply keep running. In an emergency stop all go silent together, so nothing is recorded. It locks nothing.
+- **Two missing** is accepted as two faults, as long as nothing burns.
 
-1. Each part loose: 1 mA in the blocking direction, 60.0 to 66.3 V at 25 C. Write both values down.
-2. Solder both. Then measure from each part's own metal leads, not from the pads, to VM and to GND: below 10 mOhm, four-wire.
-3. Step 2 again at every service.
+**A clamp can open without shorting first.** [Vishay's note on failed clamps](https://www.vishay.com/docs/88440/failurem.pdf) says most short first, but a large, short pulse can blow the chip apart and open it at once. A shorted one can also burn open afterwards. The drive may keep running after either, so the record above does not catch every case. **So each clamp needs a test on the board.**
+
+**At assembly the clamps are fitted by hand, not by the board maker.** On the board they sit in parallel, and a meter only ever sees the lowest one.
+
+1. Take the clamps of one board from at least two production lots (audit). Write the lots down.
+2. Each part loose: 1 mA in the blocking direction, 60.0 to 66.3 V at 25 C. Write the values down.
+3. Solder them. Then measure from each part's own metal leads, not from the pads, to VM and to GND: below 10 mOhm, four-wire. This finds a cracked joint, not a chip that is open inside.
+4. Test each clamp on the board, see below. Write the values down.
+
+**Service: every 100 operating hours or 6 months,** whichever comes first (audit's judgement, to be changed once there are measurements). Steps 3 and 4 again.
+
+**After an event all three are replaced, not measured:** U7 cut off for overcurrent, or a drive went silent on its own.
+
+### Testing each clamp on the board (proposed, not tried)
+
+A good clamp conducts a little when VM is slightly below GND, and much more when it is warm. A clamp that is open inside does neither. No extra part is needed.
+
+1. Supply and all cables off, VM discharged to 0 V.
+2. Bench supply between GND (plus) and VM (minus), **at most 0.25 V,** with the limit checked before connecting: U2's VDRAIN pin allows no more than 0.3 V below GND. No ordinary diode tester, it goes higher.
+3. Read the current once it is steady. Then warm one clamp by about 20 C, read again, let it cool, and do the next.
+4. The current must rise clearly for each clamp. One that changes little is suspect: replace all three.
+
+- **Not known yet:** how large the current is, how much the other parts on VM add, and how much a warmed clamp heats its neighbours. Bench test 22 decides whether this works.
+- **If it does not work:** take the clamps off at service and measure them loose, or fit new ones. Vishay also says an open clamp has to be taken out of the circuit to be sure.
 
 ## Bridge overvoltage (15): what if a part of it fails
 

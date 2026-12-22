@@ -35,6 +35,7 @@ Small resistors and capacitors (0603, 0805) are standard values and not listed.
 
 ## Rules for the final layout, from the schematic (2026-12-22)
 
+- **DVM3, a third 5.0SMDJ54A, is decided but not drawn** (audit). A board then takes four with DBUS, so 152 in stock is 38 boards. The three bus clamps of a board must come from at least two production lots, so one order from one reel is not enough: a second maker or a second lot has to be found before an order.
 - **RST (10k) sits right at UC2.** Only its PB10 side may be long; SUM itself stays short. (Coordinator's condition.)
 - **COA-COC (220 pF) sit at U1 and the comparators,** not at the amplifiers. They take the ADC's sampling charge.
 - **CVF sits at U2's supply pin.**

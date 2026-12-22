@@ -286,6 +286,7 @@ The tests above show that nothing trips by mistake. These show that everything t
 | 19 | torc without supply, 60 V on one, two, then all four joint sensor wires, then those four and the winding sensor's wire, 10 s each, also while 48 V is switched on and off | V3 never above 3.6 V, all six gates stay below 0.5 V, latch tripped once V3 is up, board works afterwards |
 | 20 | **RV3 in place** (audit), on every new board and at every service: supply off, all cables off, wait until V3 is at 0 V, ohmmeter from V3 to ground, both ways round. Nobody would notice an open RV3, and then nothing holds V3 down if the sensor wires touch 60 V | about 195 ohm (calculated, resistors only). Without RV3 about 1.7 kohm, less if the chips conduct. Note the first good board's value; **more than 10 % above it is a fail** |
 | 21 | **Burn test, one of its runs** (audit): VM shorted at a clamp while the motor is turned from outside at full speed and kept turning. The other runs of the burn test are still to be written. **Needs its own written procedure and the yes of Cam and audit first** | the board may die, but nothing burns: no flame, nothing burning drops off |
+| 22 | **Can an open clamp be found on the board?** (`schematic/PROTECTION.md`, "Testing each clamp on the board"). At most 0.25 V between GND (plus) and VM (minus), warm each clamp in turn by about 20 C. Then take one clamp off and repeat, then put a clamp known to be open in its place and repeat | each good clamp raises the current clearly, and the empty place and the open one do not. If the two cannot be told apart, the clamps come off at service |
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 
@@ -318,27 +319,31 @@ What helps, for 40 to 45 A and for 59 A:
 | | Bus peak | Heat | Space and cost |
 |---|---|---|---|
 | Today, one clamp | 81 to 87 V, 87 to 92 V | - | - |
-| **Two of the same clamp in parallel (audit agreed, drawn as DVM2)** | **73 to 79 V, 77 to 81 V** (C, both at the top of their range) | none in operation | 10.4 x 6.3 mm more, about $0.30 |
+| Two of the same clamp in parallel (drawn: DVM, DVM2) | 73 to 79 V, 77 to 81 V (C, both at the top of their range) | none in operation | 10.4 x 6.3 mm more, about $0.30 |
+| **Three in parallel (audit decided, DVM3 not drawn yet)** | **71 to 76 V, 73 to 78 V** (C, all at the top of their range) | none in operation | 10.4 x 6.3 mm more again, about $0.30 |
 | Clamp one step lower, 5.0SMDJ51A | about 4 V less | starts at 56.7 V, so it conducts at bus levels allowed today: **no** | same |
 | More capacitors | hardly less, they fill within microseconds | - | - |
 | Slower turn-off | same bus, but smaller spike | half the gate current: about 0.3 W more per phase at 28 A (C) | none |
 | **120 V FETs, ISC030N12NM6** | same bus, limit 108 V by the same rule | less: 3.04 instead of 4.0 mOhm. Output charge 139 instead of 75 nC | about the same size, **land not compared,** stock and price not known |
 | 150 V FETs, BSC093N15NS5 | same bus, limit 135 V | **2.3 times the conduction heat:** 10 instead of 4.3 W in the worst FET standing at 28 A (C) | same size. **No:** too hot |
 
-- Two parallel clamps do not share evenly: the lower one takes more. The bus then stays below these values, but that one part gets hotter. To be checked in the run.
+- Parallel clamps do not share evenly: the lower one takes more. The bus then stays below these values, but that one part gets hotter. To be checked in the run.
 - FETs with a higher voltage help only the FETs. The bus capacitors stay 100 V parts, U2 102 V.
 - **Spike, rough (C):** at 200 mA gate current about 1.4 V per nH, at 300 mA about 2.2 V per nH. **Plan the loop for 6 nH at 200 mA or 4 nH at 300 mA** (audit): the bus can reach 81 V at 59 A, which leaves 9 V.
-- **Order:** two clamps and a tight loop first. If the run says that is not enough, slower turn-off, then 120 V FETs.
+- **Order:** three clamps and a tight loop first. If the run says that is not enough, slower turn-off, then 120 V FETs.
 
 **What the run has to show** (audit), each with the loop at 5 and 10 nH and the gate current really used:
 
 | | Case | Limit |
 |---|---|---|
-| 1 | both clamps at the top of their range, hot | 90 V at the FET's own pins, spike included |
-| 2 | one at the top, one at the bottom: the lower one takes most of the current | that part stays within what it can take hot |
-| 3 | one clamp open, which nobody notices | 100 V at the FET's own pins. Above that, a check that finds a missing clamp is needed |
-| 4 | 240 uH at 40 A, one clamp | none, it checks the estimate of 85 V |
+| 1 | three clamps at the top of their range, hot, up to 59 A | at most 90 V |
+| 2 | two clamps, one missing, up to 59 A | at most 100 V, 90 V is the aim |
+| 3 | one clamp, two missing, 45 A (the highest known trip) | at most 100 V. Above 45 A: may die, must not burn |
+| 4 | uneven: one clamp at the bottom of its range, the others at the top | the low one survives on its own, hot |
+| 5 | 240 uH at 40 A, one clamp | none, it checks the estimate of 85 V |
 
-**59 A stays withdrawn with one clamp, and open with two until this run.**
+All voltages at the FET's own pins, spike included. Estimate with 9 V of spike, for 45 and 59 A: three clamps 85 and 87 V, two 88 and 90 V, one 96 and 101 V.
 
-**Aim for the placement, whatever the run says** (audit): 10 uF and 100 nF capacitors right at each half bridge, VM pad at the high-side drain, ground pad at the shunt, unbroken ground plane directly below, no vias in between. Both clamps next to the bridge, each with its own short return. The present 42 to 57 mm are too long.
+**59 A stays withdrawn with one clamp, and open with two or three until this run.**
+
+**Aim for the placement, whatever the run says** (audit): 10 uF and 100 nF capacitors right at each half bridge, VM pad at the high-side drain, ground pad at the shunt, unbroken ground plane directly below, no vias in between. All three clamps next to the bridge, each with its own short return. The present 42 to 57 mm are too long.
