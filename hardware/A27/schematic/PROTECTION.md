@@ -38,7 +38,7 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 - **A record instead, kept outside the drive:** one drive goes silent while others on the same supply keep running. In an emergency stop all go silent together, so nothing is recorded. It locks nothing.
 - **Two missing** is accepted as two faults, as long as nothing burns.
 
-**A clamp can open without shorting first.** [Vishay's note on failed clamps](https://www.vishay.com/docs/88440/failurem.pdf) says most short first, but a large, short pulse can blow the chip apart and open it at once. A shorted one can also burn open afterwards. The drive may keep running after either, so the record above does not catch every case. **So each clamp needs a test on the board.**
+**A clamp can open without shorting first.** [Vishay's note on failed clamps](https://www.vishay.com/docs/88440/failurem.pdf) says most short first, but a large, short pulse can blow the chip apart and open it at once. A shorted one can also burn open afterwards. The drive may keep running after either. The three clamps cover that, so the record above is only a hint, **and the service test is what counts** (audit).
 
 **At assembly the clamps are fitted by hand, not by the board maker.** On the board they sit in parallel, and a meter only ever sees the lowest one.
 
@@ -51,17 +51,18 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 
 **After an event all three are replaced, not measured:** U7 cut off for overcurrent, or a drive went silent on its own.
 
-### Testing each clamp on the board (proposed, not tried)
+### Testing each clamp on the board (accepted by audit with its fallback, not tried)
 
 A good clamp conducts a little when VM is slightly below GND, and much more when it is warm. A clamp that is open inside does neither. No extra part is needed.
 
 1. Supply and all cables off, VM discharged to 0 V.
-2. Bench supply between GND (plus) and VM (minus), **at most 0.25 V,** with the limit checked before connecting: U2's VDRAIN pin allows no more than 0.3 V below GND. No ordinary diode tester, it goes higher.
+2. Bench supply between GND (plus) and VM (minus), **at most 0.25 V, limited in the supply by voltage and by current,** and measured at U2's pins. Its VDRAIN pin allows no more than 0.3 V below GND, so there is little room. No ordinary diode tester, it goes higher.
 3. Read the current once it is steady. Then warm one clamp by about 20 C, read again, let it cool, and do the next.
-4. The current must rise clearly for each clamp. One that changes little is suspect: replace all three.
+4. The current must rise clearly for each clamp. One that changes little is suspect: replace all three. The bridge FETs conduct a little backwards too, and the heat reaches them. **So the zero is the change seen when the place of a missing clamp is warmed,** not no change at all. Bench test 22 measures it.
 
 - **Not known yet:** how large the current is, how much the other parts on VM add, and how much a warmed clamp heats its neighbours. Bench test 22 decides whether this works.
-- **If it does not work:** take the clamps off at service and measure them loose, or fit new ones. Vishay also says an open clamp has to be taken out of the circuit to be sure.
+- **It counts as working** (audit) when, on at least 3 boards or sets of parts and for each of the three places, the weakest good clamp shows at least 3 times the change of an open one.
+- **If it does not work:** take the clamps off at service and measure them loose, or fit new ones. Vishay also says an open clamp has to be taken out of the circuit to be sure. Taking them off every 100 hours wears out the pads, so audit then looks at the interval again.
 
 ## Bridge overvoltage (15): what if a part of it fails
 
