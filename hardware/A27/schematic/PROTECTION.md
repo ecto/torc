@@ -32,7 +32,25 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 - U7's cut-offs 6 and 7 are called "latches off" in `../DESIGN-BASIS.md`. **That is only true while VM stays up.** Toggling INP releases U7's latch, and INP comes from VM. After a cut-off VM collapses, INP goes low, RBY charges VM again, INP goes high, and Q7 closes again, after roughly half a second (E).
 - **A fault that is there all the time stays off:** anything below about 1.15k from VM to ground keeps INP low.
 - **A fault that needs voltage or running logic comes back** and is tried again each time. U1 restarts each time too, so the bridge stays off until the drive is armed again.
-- Not changed. A true latch needs a few more parts. Decision open.
+- **Decided 2026-12-22: it must stay off.** It is drawn after the simulation of the present circuit. Requirements:
+  1. After cut-off 6, 7 or 8 the input stays open until the 48 V has been gone, or until the robot's power board sends a clear, separate command. Never by itself, and not through a restart of U1.
+  2. It must not trip or lock at a normal plug-in, nor in bus dips when a neighbour starts or brakes. Those get simulated.
+  3. The cause is stored where the power board can read it, as long as the board still has 3.3 V.
+- **Catch with 1 and 3:** with the input open, 3.3 V lasts only as long as the bus capacitors do. After a short on VM it is gone at once, and RBY alone cannot run U6. So a command over CAN reaches the board only if the logic is still alive. Otherwise only switching the 48 V off helps, and the power board sees a silent drive. U7 has two fault outputs (FLT_I, FLT_T), open today, that can tell overcurrent from temperature.
+- **"48 V has been gone" needs a level and a time,** longer than any dip on the bus. Comes from the simulation.
+
+## Footprints of U1, U3, Y1 and L1
+
+Drawn from the makers' drawings by `footprints.ts` into `Muni.pretty`, all with names starting `A30_`. Not checked by anyone else yet.
+
+| Part | Drawing | Land, mm |
+|---|---|---|
+| U1 | ST DS12589 Rev 6, figure 50 | 1.20 x 0.30, pitch 0.50, 7.30 between rows. The old board used KiCad's generic land, 1.475 long |
+| U3 | MagnTek MT6826S section 14, MT6835 section 13, same dimensions | **no land given by the maker.** 1.45 x 0.40, 4.25 between rows, 0.30 beyond the lead at both ends. Sensor in the package centre, +/-0.05 |
+| Y1 | SCTF 3C series, "Solder pad layout" | 1.2 x 0.95, centres 2.2 x 1.75, pin 1 bottom left |
+| L1 | cjiang FNR series, recommended land | 1.1 x 3.7, 1.9 between |
+
+The lands for U1 and U3 in the old source are turned by 180 and 90 degrees. The new ones are not.
 
 ## Not covered, as before
 
@@ -40,12 +58,12 @@ Hard shorts at the bridge, resistive faults below about 20 A, phase to ground be
 
 ## KiCad's electrical check (10.0.9, all severities)
 
-332 messages, every one looked at. KiCad's own netlist has the same 775 connections as `netlist.csv`.
+328 messages, every one looked at. KiCad's own netlist has the same 775 connections as `netlist.csv`.
 
 | Count | Message | Verdict |
 |---|---|---|
 | 284 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
-| 40 | footprint not found | 18 `OPEN:` on purpose; 18 are KiCad standard footprints my scratch setup did not list, checked separately; **4 are missing for real:** A27_LQFP48, A27_TSSOP16, A27_OSC3225, A27_FNR4030 exist only in the old board file and need copying into `Muni.pretty` before layout |
+| 36 | footprint not found | 18 `OPEN:` on purpose; 18 are KiCad standard footprints my scratch setup did not list, checked separately. Four more were missing for real at first (U1, U3, Y1, L1) and are drawn now, see below |
 | 7 | power input not driven: U2.3, U2.4, U4.3, U5.1, U7.20, D6.2, D6.4 | no fault. These rails arrive through a FET, a diode, a coil or a pad, which KiCad does not count as a source. Traced by hand |
 | 1 | tri-state and open-collector joined: MISO | intended: U2 and U3 share MISO, each has its own chip select, R2 pulls up |
 

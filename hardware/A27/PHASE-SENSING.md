@@ -253,7 +253,18 @@ So the trip is lowered until false trips do appear, which shows how fast they ge
 | 30 times | 36 |
 | 100 times or more | 30, never less |
 
-**This holds only for disturbance that gets steadily rarer with distance,** such as switching noise. A rare event of another kind, a loose contact or a discharge, does not follow it. Test 1 is there for those, and it cannot show more than its 300 hours. Longer running on a stand adds to it. The first robot hours belong on a stand or a tether.
+**The lowered-trip test does not cover loose contacts.** It holds only for disturbance that gets steadily rarer with distance, such as switching noise. A loose contact, a cracked joint or a discharge does not follow it. The shake test below is for contacts and joints. Test 1 is there for the rest, and it cannot show more than its 300 hours. Longer running on a stand adds to it. The first robot hours belong on a stand or a tether.
+
+### Shake test, for loose contacts and cracked joints
+
+The levels are a proposal (E), not taken from a standard or from the robot. **Measure the acceleration at the housing on the first robot and repeat the test if it is higher.**
+
+- **Two complete boards,** mounted as in the motor: same screws, thermal pad, cover and the real wires with their strain relief. First 20 temperature cycles from -10 to 85 C, without power.
+- **Shaking:** random, 10 to 500 Hz, 5 g rms, one hour in each of three directions. Then 18 shocks of 30 g for 11 ms, three each way per direction.
+- **Running meanwhile:** 50.4 V, bridge switching into a coil at 15 A peak, trip at its real level. For 10 minutes per direction at full current.
+- **Recorded:** latch state, nFAULT, resets, CAN errors, the sum of the three phase currents, and 3.3 V with a fast scope trigger.
+- **Pass: no trip, no reset, no lost CAN message, no jump in the current sum above 2 A, no dip on 3.3 V below 3.0 V.** Afterwards the resistance from pad to pad of every power path has changed by less than 5 %, and no crack shows under the microscope at the shunts, the bus capacitors, the large inductor and the wire pads.
+- One event is a failure. Find the cause, fix it, start again with two boards.
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 

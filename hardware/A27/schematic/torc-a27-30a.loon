@@ -100,7 +100,7 @@
   [d "DZFG" "MMSZ5240B 10V" sod 10 4 "VFB" "VF"] [two "C" "CFG" "100n 100V" "Muni:A1_0805_C20" 10 5 "VFB" "GND"]
   [two "C" "CF" "1u 100V" "Muni:A1_0805_C20" 10 6 "VF" "GND"]
   [ic "U6" "LMR51606" "LMR51606YDBVR" "Muni:A24_SOT23_6" 11 0 #[#["1" "BUCK_CB"] #["2" "GND"] #["3" "BUCK_FB"] #["4" "EN6"] #["5" "VF"] #["6" "BUCK_SW"]]]
-  [two "C" "C38" "2.2u 100V" c12 11 2 "VF" "GND"] [two "L" "L1" "10u FNR4030S100MT" "Muni:A27_FNR4030" 11 3 "BUCK_SW" "BUS5"]
+  [two "C" "C38" "2.2u 100V" c12 11 2 "VF" "GND"] [two "L" "L1" "10u FNR4030S100MT" "Muni:A30_FNR4030S" 11 3 "BUCK_SW" "BUS5"]
   [c "C37" "100n" 11 4 "BUCK_CB" "BUCK_SW"] [two "C" "C36" "10u 25V" c8 11 5 "BUS5" "GND"] [c "C40" "100n" 11 6 "BUS5" "GND"]
   [r "R23" "118k" 11 7 "BUS5" "BUCK_FB"] [r "R24" "22.1k" 11 8 "BUCK_FB" "GND"]
   [d "D2" "MBR0540" sod 12 0 "OR5" "USB5"] [d "D3" "MBR0540" sod 12 1 "OR5" "BUS5"]
@@ -183,17 +183,17 @@
   [r "RPAL" "10k" 4 25 "AL" "GND"] [r "RPBL" "10k" 5 25 "BL" "GND"] [r "RPCL" "10k" 5 24 "CL" "GND"]
 
   ; ---------- 7. Controller, encoder, CAN, USB ----------
-  [ic "U1" "STM32G431C" "STM32G431CBT6" "Muni:A27_LQFP48" 7 25 #[
+  [ic "U1" "STM32G431C" "STM32G431CBT6" "Muni:A30_LQFP48_ST" 7 25 #[
     #["1" "V3"] #["2" "LATn"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
     #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["23" "GND"] #["24" "V3"]
     #["25" "ENABLE"] #["26" "nFAULT"] #["27" "CL"] #["28" "BL"] #["29" "AL"] #["30" "CH"] #["31" "BH"] #["32" "AH"] #["33" "USB_DM"] #["34" "USB_DP"] #["35" "GND"] #["36" "V3"]
     #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["42" "TRIP_ARM"] #["43" "TRIP_CLK"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
   [c "C8" "100n" 8 22 "V3" "GND"] [c "C9" "100n" 8 23 "V3" "GND"] [c "C10" "100n" 8 24 "V3" "GND"] [c "C11" "1u" 8 25 "V3" "GND"]
   [two "C" "C12" "4.7u" c8 8 26 "V3" "GND"] [c "C13" "100n" 8 27 "NRST" "GND"]
-  [ic "Y1" "OSC4" "SX3M25.000B10G40TNN 25MHz" "Muni:A27_OSC3225" 9 22 #[#["1" "V3"] #["2" "GND"] #["3" "OSC_IN"] #["4" "V3"]]]
+  [ic "Y1" "OSC4" "SX3M25.000B10G40TNN 25MHz" "Muni:A30_OSC3225_SCTF" 9 22 #[#["1" "V3"] #["2" "GND"] #["3" "OSC_IN"] #["4" "V3"]]]
   [c "C47" "100n" 9 24 "V3" "GND"]
   [r "R9" "10k" 9 25 "V3" "TEMP"] [r "R10" ntc 9 26 "TEMP" "GND"]
-  [ic "U3" "MT6826S" "MT6826SGT or MT6835GT" "Muni:A27_TSSOP16" 1 28 #[#["4" "CAL_EN"] #["5" "MISO"] #["6" "MOSI"] #["7" "SCK"] #["8" "ENC_CS"] #["9" "V3"] #["12" "GND"]]]
+  [ic "U3" "MT6826S" "MT6826SGT or MT6835GT" "Muni:A30_TSSOP16_MT6826S" 1 28 #[#["4" "CAL_EN"] #["5" "MISO"] #["6" "MOSI"] #["7" "SCK"] #["8" "ENC_CS"] #["9" "V3"] #["12" "GND"]]]
   [c "C1" "100n" 0 28 "V3" "GND"] [r "R5" "10k" 0 29 "V3" "ENC_CS"]
   [r "RCAL" "10k" 2 28 "CAL_EN" "GND"] [r "RCS" "1k" 2 29 "V3" "CAL3"]
   [pad "TP_CAL" "CAL_EN" "Muni:A24_TP15" 2 30 "CAL_EN"] [pad "TP_CAL3" "3.3 V through 1k" "Muni:A24_TP15" 2 31 "CAL3"]

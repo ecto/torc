@@ -9190,7 +9190,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Muni:A27_FNR4030"
+			(property "Footprint" "Muni:A30_FNR4030S"
 				(at 0 -5.08 0)
 				(effects
 					(font
@@ -23373,7 +23373,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Muni:A27_LQFP48"
+			(property "Footprint" "Muni:A30_LQFP48_ST"
 				(at 0 -5.08 0)
 				(effects
 					(font
@@ -24963,7 +24963,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Muni:A27_OSC3225"
+			(property "Footprint" "Muni:A30_OSC3225_SCTF"
 				(at 0 -5.08 0)
 				(effects
 					(font
@@ -25412,7 +25412,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Muni:A27_TSSOP16"
+			(property "Footprint" "Muni:A30_TSSOP16_MT6826S"
 				(at 0 -5.08 0)
 				(effects
 					(font
@@ -36680,7 +36680,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Muni:A27_FNR4030"
+		(property "Footprint" "Muni:A30_FNR4030S"
 			(at 0 0 0)
 			(effects
 				(font
@@ -42542,7 +42542,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Muni:A27_LQFP48"
+		(property "Footprint" "Muni:A30_LQFP48_ST"
 			(at 0 0 0)
 			(effects
 				(font
@@ -43016,7 +43016,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Muni:A27_OSC3225"
+		(property "Footprint" "Muni:A30_OSC3225_SCTF"
 			(at 0 0 0)
 			(effects
 				(font
@@ -43214,7 +43214,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Muni:A27_TSSOP16"
+		(property "Footprint" "Muni:A30_TSSOP16_MT6826S"
 			(at 0 0 0)
 			(effects
 				(font
