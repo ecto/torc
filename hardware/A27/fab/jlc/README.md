@@ -127,6 +127,17 @@ Eight such parts on VM give about 17 uF at 57.5 V and 12 uF at 75 V, so the slew
 
 Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was found for a clamp. **A27 is not orderable until this is solved** and simulated.
 
+### Supply fuse and reversed polarity
+
+**Reversed polarity can destroy the board, even with the right fuse.** The fuse is there to prevent a fire.
+
+- **Fuse:** Eaton Bussmann PV-20A10F, 10x38 mm, 20 A, 1000 V DC, breaks up to 50 kA (Eaton data sheet 10121). It suits a bare 12S pack, whose short-circuit current can exceed the 50-500 A that small 20 A surface-mount fuses are rated to break.
+- **Holder:** CHPV1U (DIN rail, 1000 V DC), or the sealed inline assembly HPV-DV-20A with the fuse built in (33 kA, replaced as a unit). The fuse's inline crimp version takes AWG 12-10, so it needs a splice to the AWG 16 lead. The wire range of both holders still has to be checked in their data sheets.
+- **Any other fuse:** 20 A, at least 60 V DC, with a DC breaking current above the pack's short-circuit current. 32 V automotive blade fuses are not suitable.
+- **Load:** the data sheet curves show the 20 A fuse carrying about 17.6 A continuously at 60 C and 15 A at 80 C. That covers 10 A average; 17 A for 1 s is far below its melting curve.
+- **Why the board can still be damaged:** a reversed supply conducts through the input TVS. The planned 5.0SMDJ58A is rated 300 A for 8.3 ms, about 370 A2s. The fuse melts at 34 A2s and clears within 350 A2s at 1000 V; no figure is published for 50 V. A stiff pack can also push the peak above 300 A, so survival is likely but not shown. Between about 20 and 100 A the fuse takes from 0.2 s to forever, and the TVS overheats first.
+- **Wire:** published ratings for the XT30(2+2) use AWG 16 (some sellers say AWG 18). Do not plan on AWG 14.
+
 ### Bench checks before the design is trusted
 
 1. **Two-clamp sharing:** breakdown spread within one reel, current split, and heating at 60 A and 69 A pulses.
@@ -157,7 +168,8 @@ Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was f
 > - **Bus:** fourteen 10 uF 100 V ceramics and one 5.0SMDJ54A clamp on VM. More current than this exceeds the 2 V/us limit on U2's drain-sense pin or the clamp's hot capability.
 > - **Input:** TPS48111 with a current shunt instead of the LM74502, because it detects a short circuit. Its VS and current-sense pins only tolerate -1 V, so it needs added protection against a reversed supply. Not simulated yet.
 > - **No brake on the board.** The board may then only be used on a supply with a working hardware brake sized for the whole robot's regeneration, and which reports a failed brake. The supply brake must turn on before the board's own regen taper and fault; the levels are still being agreed.
-> - **Supply must be fused.** Input current limit: 17 A for up to 1 s, 10 A average, in firmware, with the TPS48111's slow timer as backup.
+> - **Supply must be fused; there is no fuse on the board.** Silkscreen: `12S max. Fused supply only, 20 A.` See "Supply fuse and reversed polarity" below.
+> - **Input current limit:** 17 A for up to 1 s, 10 A average over 10 s, in firmware, with the TPS48111's slow timer as backup.
 > - A joint held up against gravity falls when the board loses power or faults. The board has no holding brake.
 
 **Earlier recommendation (superseded, kept for the analysis): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
