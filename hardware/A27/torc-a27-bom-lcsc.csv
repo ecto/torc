@@ -1,0 +1,51 @@
+RefDes,Qty,Value,Package,MPN,Manufacturer,LCSC_Part,Unit_100,Ext_100,Unit_500,Ext_500,Delta_vs_A26,Notes
+"C1,C7,C8,C9,C10,C13,C24,C35,C37,C39,C40,C47,C48,C49",14,100n 100V X7R,0603,CC0603KRX7R0BB104,Yageo,C113803,0.0112,0.1568,0.0084,0.1176,Unchanged,"JLC Extended, 202k stock (2026-12-22). Was C14858 = 100pF 50V C0G (wrong part); no 100V 0603 Basic exists"
+C2,1,47n 100V X7R,0805,CC0805KKX7R0BB473,Yageo,C107126,0.0202,0.0202,0.0158,0.0158,Unchanged,"JLC Extended, 82k stock. Was unmatched (GRM21BR72A473KA01L C162429 0 stock)"
+C3,1,1u 50V X7R,0805,CL21B105KBFNNNE,Samsung,C28323,0.0165,0.0165,0.0144,0.0144,Unchanged,JLC Basic; 50V part (BOM said 25V)
+"C4,C20,C21,C22",4,100n 100V X7R,0805,CL21B104KCFNNNE,Samsung,C28233,0.0094,0.0376,0.0082,0.0328,Unchanged,"JLC Basic, 2.9M stock. Was C377773 = 2.2uF 50V X5R (wrong part)"
+"C5,C6,C11",3,1u 25V X7R,0603,C1608X7R1E105K080AB,TDK,C2170660,0.0261,0.0783,0.0219,0.0657,Review fix: X5R -> X7R (original TDK part),"JLC Extended, 3.8k stock. C5 = DRV8353 VGLS (14.5-16V): X5R CL10A105 fell to ~0.29uF @12V; TDK X7R 25V is the A26-spec part"
+"C12,C25,C26",3,4u7 25V X7R,0805,C2012X7R1E475KT000N,TDK,C76642,0.0525,0.1575,0.0525,0.1575,Review fix: X5R -> X7R,"JLC Extended, 26k stock. X7R (125C) next to FETs/shunts; X5R is 85C"
+C14,1,2n2 50V C0G,0603,CL10C222JB8NNNC,Samsung,C33353,0.0922,0.0922,0.0740,0.0740,Unchanged,"JLC Extended, 5.3k stock. Was C1604 = 2n2 X7R (dielectric drift)"
+"C30,C31,C32,C41,C42,C43,C44,C45,C46",9,10u 100V X7S,1210,GRM32EC72A106KE05L,Murata,C576517,0.4803,4.3227,0.4217,3.7953,Same part family,"JLC Extended, 148k stock. K-tolerance sibling of GRM32EC72A106ME05L (C3891756, 3 in stock); same 1210 footprint"
+C33,1,1u 100V X7S,0805,GCM21BC72A105KE36L,Murata,C126585,0.1326,0.1326,0.1011,0.1011,Unchanged,"JLC Extended, 32k stock. Was unmatched (C2012X7S2A105K125AB C2182292 0 stock)"
+C34,1,220n 25V X7R,0603,CL10B224KA8NNNC,Samsung,C21120,0.0078,0.0078,0.0078,0.0078,Unchanged,JLC Basic
+C36,1,10u 25V X5R,0805,CL21A106KAYNNNE,Samsung,C15850,0.0220,0.0220,0.0167,0.0167,Unchanged,JLC Basic
+C38,1,2u2 100V X7R,1210,CL32B225KCJSNNE,Samsung,C55151,0.0977,0.0977,0.0927,0.0927,Lower-cost 1210 2u2 100V,"JLC Extended, 29k stock. Was C133391 = HY4306B6 TO-263 MOSFET (wrong part)"
+"D2,D3,D7",3,40V 0.5A Schottky,SOD-123,MBR0540T1G,onsemi,C21353,0.0422,0.1266,0.0364,0.1092,Unchanged,"JLC Extended, 228k stock. Was C85097 = DMP2305U P-MOSFET (wrong part). Basic B5819W (C8598) fits but ~50x leakage"
+D4,1,58V TVS 400W,SMA,SMAJ58A,MDD,C123816,0.0450,0.0450,0.0367,0.0367,Unchanged,"JLC Extended, 13k stock. 58V Vrwm / 64.4V min Vbr / 93.6V Vc @4.3A, unidirectional. Was C78388 = P6KE22CA THT (wrong part)"
+D5,1,USB ESD,SOT-23-6,USBLC6-2SC6,ST,C7519,0.1270,0.1270,0.0951,0.0951,Unchanged,"JLC Extended, 38k stock"
+D6,1,RGB LED 1515 addressable (WS2812B),SMD-1515,XL-1515RGBC-WS2812B,XINGLIGHT,C48586673,0.0640,0.0640,0.0490,0.0490,Review fix: VIH 0.5*VDD (SK6805 is 0.78*VDD),"JLC Extended, 1.8k stock. VIH = 0.5*VDD = 2.2V @ LED5 ~4.3V (3.3V GPIO OK). Same 1.5x1.5 4-pad land; pinout is the SK6805's rotated 90 deg (DI/VDD/DO/GND land on our pads 1/2/3/4), CPL rotation correction still TODO (not checked in JLC preview)"
+D8,1,60V Zener,SOD-123,LMSZ5264BT1G,LRC,C883189,0.0292,0.0292,0.0230,0.0230,Unchanged,"JLC Extended, 2.4k stock. Was C176097 = 2512 resistor (wrong part); onsemi MMSZ5264BT1G C14098 has 4 in stock"
+"J4,J5",2,XT30PW(2+2)-M,THT-RA,XT30PW(2+2)-M.G.B,Amass,C19268030,0.5763,1.1526,0.4803,0.9606,Verified LCSC C19268030,"JLC Extended, 56k stock. THT: JLC hand-solder"
+J6,1,USB-C 16P All-SMT,SMD-16P,USB4110-GF-A,GCT,C5143397,0.8140,0.8140,0.8140,0.8140,Changed from USB4105 (THT pegs),"JLC Extended, 13.6k stock"
+JP1,1,0R CAN Term Jumper (DNP),0603,RC0603JR-070RL,Yageo,C21189,0.000,0.000,0.000,0.000,Replaces U8/R19/R26 opto-relay,DNP default; populate 0R or solder-bridge for 120R CAN termination
+L1,1,10uH 1.95A 4030,SMD-4x4,FNR4030S100MT,cjiang,C167879,0.0618,0.0618,0.0521,0.0521,Approved by Cam: was VLS3015CX-100M-1 (Isat 0.92A),"178k LCSC stock 2026-12-22. Isat 1.95A rated / 2.40A typ vs LMR51606 peak limit 1.4A max; Irms 1.5A; 130mOhm max; 3.0mm tall. Land per datasheet (Muni:A27_FNR4030)"
+"Q1,Q2,Q3,Q4,Q5,Q6,Q7,Q8",8,100V 4.0mOhm MOSFET,TDSON-8 5x6,BSC040N10NS5,Infineon,C534334,0.5845,4.6760,0.4721,3.7768,Tier-1 Infineon at clone price,"JLC Extended, 7.7k stock. Genuine Infineon now $0.58@100; HXY clone C53262891 has only 510 stock (<800 for 100 boards)"
+Q9,1,100V Logic-Level Brake FET,PDFN5x6-8L,FH1510GS,XFH,C5453924,0.2203,0.2203,0.1895,0.1895,Replaced HYG080N10LS1C2; needs U9 (RDS(on) specified only at VGS >= 4.5 V: 13 mOhm max),"JLC Extended, 4.3k stock"
+"R1,R3,R4,R5,R9,R15",6,10k 1%,0603,0603WAF1002T5E,Uniroyal,C25804,0.0017,0.0102,0.0017,0.0102,Split R16 to 1k; R15 pulls PB8-BOOT0 LOW,JLC Basic (was Extended C98220)
+"R8,R39",2,10k 0.1% 25ppm,0603,HoAR0603-1/10W-10KR-0.1%-TCR25,Milliohm,C5123581,0.0645,0.1290,0.0645,0.1290,R8 1% -> 0.1%; R39 new (battery-side sense),"26k LCSC stock 2026-12-22. Price is the 100-pc break"
+R16,1,1k 1%,0603,0603WAF1001T5E,Uniroyal,C21190,0.0015,0.0015,0.0015,0.0015,Changed from 10k -> 1k (LM74502 VS series),JLC Basic (was Extended C22548)
+R2,1,4k7 1%,0603,0603WAF4701T5E,Uniroyal,C23162,0.0016,0.0016,0.0016,0.0016,Unchanged,JLC Basic
+"R6,R7,R37,R38",4,120k 0.1% 25ppm 100V,0603,PTFR0603B120KP9,RESI,C351687,0.1070,0.4280,0.1070,0.4280,R6/R7 1% -> 0.1%; R37/R38 new (battery-side sense),"2.6k LCSC stock 2026-12-22 (400 needed @100 bd). Price is the 100-pc break"
+R10,1,NTC 10k B3435 1%,0603,NCP18XH103F03RB,Murata,C13564,0.0294,0.0294,0.0258,0.0258,Unchanged,"JLC Extended, 652k stock; B25/85 3434K"
+R12,1,120R 1% CAN term,0603,0603WAF1200T5E,Uniroyal,C22787,0.0016,0.0016,0.0016,0.0016,Changed: JP1 0603 0R DNP replaces U8/R19/R26,JLC Basic
+"R13,R14",2,5k1 1% USB CC,0603,0603WAF5101T5E,Uniroyal,C23186,0.0015,0.0030,0.0015,0.0030,Unchanged,JLC Basic
+R18,1,100R 1%,0603,0603WAF1000T5E,Uniroyal,C22775,0.0016,0.0016,0.0016,0.0016,Unchanged,JLC Basic
+"R20,R21,R22",3,2mOhm 3W 1% 50ppm shunt,2512,HoLLR2512-3W-2mR-1%,Milliohm,C2994640,0.0575,0.1725,0.0474,0.1422,Changed from 4-term CSSK0612 ($0.89/ea),"JLC Extended, 116k stock"
+R23,1,118k 1%,0603,0603WAF1183T5E,Uniroyal,C25806,0.0016,0.0016,0.0016,0.0016,Unchanged,"JLC Extended, 142k stock. Was C124383 = 2x20 pin header (wrong part)"
+R24,1,22k1 1%,0603,RC0603FR-0722K1L,Yageo,C137768,0.0020,0.0020,0.0020,0.0020,Unchanged,"JLC Extended, 122k stock. Was unmatched (C114678)"
+R28,1,100k 0.1% 25ppm,0603,RT0603BRD07100KL,Yageo,C122538,0.0196,0.0196,0.0147,0.0147,Unchanged,"JLC Extended, 757k stock. Was C146350 = TC7MBL3253 mux (wrong part)"
+R29,1,1k96 0.1% 50ppm,0603,RT0603BRE071K96L,Yageo,C861742,0.0430,0.0430,0.0380,0.0380,Changed from 2k10 -> 1k96 0.1% (65.03V OVLO),"JLC Extended, 1.9k stock. 50ppm (spec 25ppm; 25ppm RT0603BRD071K96L C861213 has 1 in stock). Was unmatched"
+"R30A,R30B,R30C",3,220R 2W 5% anti-surge brake,2512,AS122WJ0221T4E,Uniroyal,C965941,0.0888,0.2664,0.0806,0.2418,Review fix: 1W general -> 2W anti-surge (AS12),"JLC Extended, 17k stock. 13.75W each at 55V full-on. AS12 one-pulse limit ~15-20W @1s, ~50W @0.1s (DS fig.10); 2W continuous to 70C. Assumes brake events <=0.5s full-on (<=7J/resistor) and <=14% long-run duty (2W avg); firmware must cap BRK_O duty/time"
+R31,1,330R 1% brake gate,0603,0603WAF3300T5E,Uniroyal,C23138,0.0014,0.0014,0.0011,0.0011,10R -> 330R: keeps U9 output under 16 mA (25 mA abs max),"1.46M LCSC stock 2026-12-22"
+"R32,R40",2,100k 1%,0603,0603WAF1003T5E,Uniroyal,C25803,0.0020,0.0040,0.0020,0.0040,Removed R19 (U8 CAN term pull-down); R40 new (brake off while MCU is in reset),JLC Basic
+R36,1,1R0 0.5W pulse damper,0805,CRCW08051R00FKEAHP,Vishay,C313850,0.0639,0.0639,0.0560,0.0560,Unchanged,"JLC Extended, 4.9k stock. Was unmatched (C2687735)"
+U1,1,STM32G431CBT6 MCU,LQFP-48,STM32G431CBT6,ST,C529355,3.4169,3.4169,2.8700,2.8700,A27c: UFQFPN-48 (0 stock) -> LQFP-48 in stock,"JLC Extended, 1.3k stock. New footprint Muni:A27_LQFP48. ENC_CS PC4->PB1 (pin 17), ENABLE PC6->PB11 (pin 25); all AF peripherals unchanged (SPI1 PA5-7, TIM1 PA8-10/PB13-15, FDCAN1 PB8/9, USB PA11/12, SWD PA13/14)"
+U2,1,DRV8353S 100V Gate Driver,WQFN-40,DRV8353SRTAR,TI,C701785,2.2677,2.2677,2.1293,2.1293,Replaced DRV8353FSRTAR ($10.68),"JLC Extended, 3.0k stock"
+U3,1,MT6835 21-bit Magnetic Encoder,TSSOP-16,MT6835GT-STD-R,MagnTek,C2932578,3.5390,3.5390,3.5390,3.5390,A27c: MA730 (0 stock) -> MT6835 in stock,"JLC Extended, 7.1k stock. New footprint Muni:A27_TSSOP16 centred on the magnet axis (30,30). 21-bit, 2-10us latency, SPI mode 3 <=16MHz, AG 1.0mm typ / 3.0mm max. Firmware driver change (MA730 16-bit frame -> MT6835 0xA burst read)"
+U4,1,CAN-FD 5Mbps 5V/3.3V VIO,SOP-8,TJA1051T/3/1J,NXP,C38695,0.3240,0.3240,0.3061,0.3061,Review fix: SIT1044T/3 (+-40V bus) -> TJA1051T/3 (+-58V),"JLC Extended, 140k stock. Same SO-8 pinout: 3=VCC BUS5, 5=VIO V3, 8=S tied GND (normal mode)"
+U5,1,3.3V 1A LDO,SOT-23-5,TLV75733PDBVR,TI,C485517,0.1563,0.1563,0.1132,0.1132,Unchanged,"JLC Extended, 48k stock. Was C2054565 = XMC1403 MCU (wrong part)"
+U6,1,65V 0.6A Sync Buck 1.1MHz,SOT-23-6,LMR51606YFDBVR,TI,C22439294,0.7424,0.7424,0.6919,0.6919,FPWM variant of LMR51606YDBVR,"JLC Extended, 3.2k stock. Same pinout/1.1MHz, forced-PWM (no PFM at light load). YDBVR C33545953 has 2 in stock; old C5155551 = slide switch (wrong part)"
+U7,1,65V Ideal Diode / OV Ctrl,TSOT-23-8,LM74502DDFR,TI,C3236215,0.6805,0.6805,0.6317,0.6317,Unchanged,"JLC Extended, 8.6k stock"
+Y1,1,25MHz 3.3V CMOS oscillator 50ppm,SMD3225-4P,SX3M25.000B10G40TNN,SCTF,C5452698,0.2924,0.2924,0.2726,0.2726,New: FDCAN needs HSE,"7.0k LCSC stock 2026-12-22. +-50ppm all-in (25C tolerance + temp + supply + ageing) -40..105C. Drives PF0/OSC_IN, HSE bypass"
+U9,1,5V TTL-input buffer (brake gate),SOT-23-5,SN74AHCT1G125DBVR,TI,C7484,0.1009,0.1009,0.0781,0.0781,New: drives Q9 gate at >= 4.81 V instead of 3.3 V,"9.6k LCSC stock 2026-12-22"

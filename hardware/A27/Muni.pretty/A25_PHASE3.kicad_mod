@@ -1,0 +1,6 @@
+(footprint "A25_PHASE3" (version 20240108) (generator "vcad") (layer "F.Cu")
+  (pad "1" thru_hole circle (at -4.2 0) (size 3.5 3.5) (drill 2.2) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole circle (at 0 0) (size 3.5 3.5) (drill 2.2) (layers "*.Cu" "*.Mask"))
+  (pad "3" thru_hole circle (at 4.2 0) (size 3.5 3.5) (drill 2.2) (layers "*.Cu" "*.Mask"))
+  (fp_rect (start -6.05 -1.85) (end 6.05 1.85) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)

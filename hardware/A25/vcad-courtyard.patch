@@ -1,0 +1,152 @@
+From 909fd0e7dac5c069c1c961f45fe6cf1a114a8093 Mon Sep 17 00:00:00 2001
+From: Cam Pedersen <cam@campedersen.com>
+Date: Fri, 18 Dec 2026 16:42:29 -0500
+Subject: [PATCH] fix(ecad): courtyard overlap reads line, polygon and round
+ courtyards
+
+The KiCad importer turns an fp_rect courtyard into four lines, and courtyard_bounds read
+only Rect graphics, so every imported courtyard fell back to pad bounds: tight parts
+flagged overlaps KiCad does not, and wide courtyards were missed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/vcad-ecad-pcb/src/drc.rs | 113 ++++++++++++++++++++++++++------
+ 1 file changed, 94 insertions(+), 19 deletions(-)
+
+diff --git a/crates/vcad-ecad-pcb/src/drc.rs b/crates/vcad-ecad-pcb/src/drc.rs
+index f783f1a6d..f79e6ce53 100644
+--- a/crates/vcad-ecad-pcb/src/drc.rs
++++ b/crates/vcad-ecad-pcb/src/drc.rs
+@@ -267,28 +267,61 @@ fn courtyard_bounds(fp: &Footprint) -> (Vec2, Vec2) {
+     let mut min = Vec2::new(f64::MAX, f64::MAX);
+     let mut max = Vec2::new(f64::MIN, f64::MIN);
+     let mut found = false;
++    // Every courtyard outline counts: the KiCad importer turns an fp_rect into
++    // four lines, and courtyards may also be polygons or round.
++    let square = |c: &Vec2, r: f64| {
++        vec![
++            Vec2::new(c.x - r, c.y - r),
++            Vec2::new(c.x + r, c.y - r),
++            Vec2::new(c.x + r, c.y + r),
++            Vec2::new(c.x - r, c.y + r),
++        ]
++    };
+     for g in &fp.graphics {
+-        if let FootprintGraphic::Rect {
+-            start, end, layer, ..
+-        } = g
+-        {
+-            if !matches!(layer, PcbLayer::FCrtYd | PcbLayer::BCrtYd) {
+-                continue;
+-            }
+-            found = true;
++        let (pts, layer) = match g {
+             // All four (rotated) corners — the rect may be rotated off-axis.
+-            for corner in [
+-                Vec2::new(start.x, start.y),
+-                Vec2::new(end.x, start.y),
+-                Vec2::new(end.x, end.y),
+-                Vec2::new(start.x, end.y),
+-            ] {
+-                let w = to_world(corner);
+-                min.x = min.x.min(w.x);
+-                min.y = min.y.min(w.y);
+-                max.x = max.x.max(w.x);
+-                max.y = max.y.max(w.y);
++            FootprintGraphic::Rect {
++                start, end, layer, ..
++            } => (
++                vec![
++                    Vec2::new(start.x, start.y),
++                    Vec2::new(end.x, start.y),
++                    Vec2::new(end.x, end.y),
++                    Vec2::new(start.x, end.y),
++                ],
++                layer,
++            ),
++            FootprintGraphic::Line {
++                start, end, layer, ..
++            } => (vec![*start, *end], layer),
++            FootprintGraphic::Polygon {
++                vertices, layer, ..
++            } => (vertices.clone(), layer),
++            FootprintGraphic::Circle {
++                center,
++                radius,
++                layer,
++                ..
+             }
++            | FootprintGraphic::Arc {
++                center,
++                radius,
++                layer,
++                ..
++            } => (square(center, *radius), layer),
++            #[allow(unreachable_patterns)]
++            _ => continue,
++        };
++        if !matches!(layer, PcbLayer::FCrtYd | PcbLayer::BCrtYd) {
++            continue;
++        }
++        found = true;
++        for corner in pts {
++            let w = to_world(corner);
++            min.x = min.x.min(w.x);
++            min.y = min.y.min(w.y);
++            max.x = max.x.max(w.x);
++            max.y = max.y.max(w.y);
+         }
+     }
+     if found {
+@@ -4972,6 +5005,48 @@ mod tests {
+         );
+     }
+ 
++    /// A courtyard drawn as four lines (how the KiCad importer brings in an
++    /// fp_rect) is the courtyard: it replaces the pad-bound fallback both ways.
++    #[test]
++    fn courtyard_from_line_outline() {
++        let outline = |hx: f64, hy: f64| -> Vec<FootprintGraphic> {
++            let c = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
++            (0..4)
++                .map(|i| FootprintGraphic::Line {
++                    start: Vec2::new(c[i].0, c[i].1),
++                    end: Vec2::new(c[(i + 1) % 4].0, c[(i + 1) % 4].1),
++                    width: 0.05,
++                    layer: PcbLayer::FCrtYd,
++                })
++                .collect()
++        };
++        let mut pcb = clean_pcb();
++        pcb.traces.clear();
++        pcb.vias.clear();
++        let overlaps = |pcb: &Pcb| {
++            check_drc(pcb)
++                .iter()
++                .any(|x| x.rule == DrcRuleType::CourtyardOverlap)
++        };
++        // 1×1mm pads 0.9mm apart would overlap by the pad-bound fallback (±0.5),
++        // but tight ±0.4mm line courtyards leave them clear.
++        pcb.footprints = vec![
++            footprint("U1", (60.0, 60.0), 0.0, vec![smd_pad("1", (0.0, 0.0), "A")]),
++            footprint("U2", (60.9, 60.0), 0.0, vec![smd_pad("1", (0.0, 0.0), "B")]),
++        ];
++        assert!(overlaps(&pcb), "pad-bound fallback must still flag");
++        for f in &mut pcb.footprints {
++            f.graphics = outline(0.4, 0.4);
++        }
++        assert!(!overlaps(&pcb), "line courtyards that clear must not flag");
++        // Wide ±1mm line courtyards on parts 1.5mm apart collide.
++        for f in &mut pcb.footprints {
++            f.graphics = outline(1.0, 1.0);
++        }
++        pcb.footprints[1].position = Vec2::new(61.5, 60.0);
++        assert!(overlaps(&pcb), "line courtyards that overlap must flag");
++    }
++
+     /// Separated components, and components on opposite sides, do not collide.
+     #[test]
+     fn courtyard_overlap_clear_when_separated_or_opposite_side() {
+-- 
+2.54.0 (Apple Git-157)
+

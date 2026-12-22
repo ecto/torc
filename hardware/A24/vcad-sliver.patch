@@ -1,0 +1,236 @@
+diff --git i/crates/vcad-ecad-pcb/src/lib.rs w/crates/vcad-ecad-pcb/src/lib.rs
+index aa0c0ca..6e67b20 100644
+--- i/crates/vcad-ecad-pcb/src/lib.rs
++++ w/crates/vcad-ecad-pcb/src/lib.rs
+@@ -26,6 +26,7 @@ pub mod pour_synth;
+ pub mod ratsnest;
+ pub mod router;
+ pub mod session;
++pub mod sliver;
+ pub mod spatial;
+ pub mod srj;
+ pub mod teardrop;
+diff --git i/crates/vcad-ecad-pcb/src/sliver.rs w/crates/vcad-ecad-pcb/src/sliver.rs
+new file mode 100644
+index 0000000..3a2b0c9
+--- /dev/null
++++ w/crates/vcad-ecad-pcb/src/sliver.rs
+@@ -0,0 +1,218 @@
++//! Copper slivers: acute spikes in a copper outline, the shape KiCad reports as `copper_sliver`.
++//!
++//! A sliver is a vertex where the copper-side angle is sharper than `angle_tol_deg` and the stretch
++//! of tip narrower than `width_tol` is longer than `min_len`: copper thin enough to peel or etch away,
++//! however wide the spike is further back.
++//! Outlines may be fractured (holes joined to the outer ring by zero-width bridges, as KiCad writes
++//! zone fills): the bridge ends are recognised and skipped.
++
++use vcad_ir::Vec2;
++
++/// One acute spike.
++#[derive(Debug, Clone, PartialEq)]
++pub struct Sliver {
++    /// The spike's tip.
++    pub at: Vec2,
++    /// Copper-side angle at the tip, degrees.
++    pub angle_deg: f64,
++    /// Length of the shorter edge leaving the tip, mm: how far the spike reaches.
++    pub length: f64,
++    /// Copper width where the shorter edge ends, mm.
++    pub width: f64,
++    /// Length of tip narrower than the width tolerance, mm.
++    pub thin: f64,
++}
++
++fn key(p: Vec2) -> (i64, i64) {
++    ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64)
++}
++
++/// Find slivers in one closed outline (a closing repeat of the first point is allowed). The copper
++/// side is taken from the outline's own winding: use this for a single (possibly fractured) outline.
++pub fn find_slivers(outline: &[Vec2], width_tol: f64, min_len: f64, angle_tol_deg: f64) -> Vec<Sliver> {
++    scan(outline, None, width_tol, min_len, angle_tol_deg).1
++}
++
++/// As [`find_slivers`], for one ring of a set in which copper is always on the same side of the
++/// walk (outer rings one way, holes the other): `copper_left` says which side.
++pub fn find_slivers_in_ring(ring: &[Vec2], copper_left: bool, width_tol: f64, min_len: f64, angle_tol_deg: f64) -> Vec<Sliver> {
++    scan(ring, Some(copper_left), width_tol, min_len, angle_tol_deg).1
++}
++
++/// Cut every sliver tip back to where the copper is `width_tol` wide (or to the end of the shorter
++/// edge), repeating until none is left. Only removes copper, so clearances can only grow.
++pub fn trim_slivers(ring: &[Vec2], copper_left: bool, width_tol: f64, min_len: f64, angle_tol_deg: f64) -> Vec<Vec2> {
++    let mut r = ring.to_vec();
++    for _ in 0..8 {
++        let (p, found) = scan(&r, Some(copper_left), width_tol, min_len, angle_tol_deg);
++        if found.is_empty() {
++            return p;
++        }
++        let tips: std::collections::HashSet<(i64, i64)> = found.iter().map(|s| key(s.at)).collect();
++        let n = p.len();
++        let mut next = Vec::with_capacity(n + tips.len());
++        for i in 0..n {
++            let b = p[i];
++            if !tips.contains(&key(b)) {
++                next.push(b);
++                continue;
++            }
++            let (a, c) = (p[(i + n - 1) % n], p[(i + 1) % n]);
++            let (l1, l2) = ((a.x - b.x).hypot(a.y - b.y), (c.x - b.x).hypot(c.y - b.y));
++            let ang = {
++                let (v1, v2) = (Vec2::new(a.x - b.x, a.y - b.y), Vec2::new(c.x - b.x, c.y - b.y));
++                (v2.x * v1.y - v2.y * v1.x).atan2(v2.x * v1.x + v2.y * v1.y).abs()
++            };
++            let d = (width_tol / (2.0 * (ang / 2.0).sin()).max(1e-9)).min(l1.min(l2));
++            next.push(Vec2::new(b.x + (a.x - b.x) * d / l1, b.y + (a.y - b.y) * d / l1));
++            next.push(Vec2::new(b.x + (c.x - b.x) * d / l2, b.y + (c.y - b.y) * d / l2));
++        }
++        r = next;
++    }
++    r
++}
++
++fn scan(outline: &[Vec2], copper_left: Option<bool>, width_tol: f64, min_len: f64, angle_tol_deg: f64) -> (Vec<Vec2>, Vec<Sliver>) {
++    let mut p: Vec<Vec2> = Vec::with_capacity(outline.len());
++    for &q in outline {
++        if p.last().map_or(true, |l: &Vec2| key(*l) != key(q)) {
++            p.push(q);
++        }
++    }
++    while p.len() > 1 && key(p[0]) == key(p[p.len() - 1]) {
++        p.pop();
++    }
++    let n = p.len();
++    if n < 3 {
++        return (p, vec![]);
++    }
++    // Copper side: given, or from the signed area (left of a counter-clockwise walk).
++    let area: f64 = (0..n).map(|i| { let (a, b) = (p[i], p[(i + 1) % n]); a.x * b.y - b.x * a.y }).sum::<f64>() / 2.0;
++    let ccw = copper_left.unwrap_or(area > 0.0);
++    // Bridge edges: an edge whose reverse is also in the outline.
++    let edges: std::collections::HashSet<((i64, i64), (i64, i64))> = (0..n).map(|i| (key(p[i]), key(p[(i + 1) % n]))).collect();
++    let bridge = |i: usize| { let (a, b) = (key(p[i]), key(p[(i + 1) % n])); edges.contains(&(b, a)) };
++    let mut out = vec![];
++    for i in 0..n {
++        let prev = (i + n - 1) % n;
++        if bridge(prev) || bridge(i) {
++            continue;
++        }
++        let (a, b, c) = (p[prev], p[i], p[(i + 1) % n]);
++        let (v1, v2) = (Vec2::new(a.x - b.x, a.y - b.y), Vec2::new(c.x - b.x, c.y - b.y));
++        let (l1, l2) = (v1.x.hypot(v1.y), v2.x.hypot(v2.y));
++        if l1 < 1e-9 || l2 < 1e-9 {
++            continue;
++        }
++        // Angle turning from the outgoing edge to the incoming one; inside is to the left when ccw.
++        let mut ang = (v2.x * v1.y - v2.y * v1.x).atan2(v2.x * v1.x + v2.y * v1.y);
++        if !ccw {
++            ang = -ang;
++        }
++        if ang < 0.0 {
++            ang += std::f64::consts::TAU;
++        }
++        let deg = ang.to_degrees();
++        let short = l1.min(l2);
++        let width = short * ang.sin();
++        let thin = (width_tol / (2.0 * (ang / 2.0).sin()).max(1e-12)).min(short);
++        if deg < angle_tol_deg && thin > min_len {
++            out.push(Sliver { at: b, angle_deg: deg, length: short, width, thin });
++        }
++    }
++    (p, out)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn v(x: f64, y: f64) -> Vec2 {
++        Vec2::new(x, y)
++    }
++
++    #[test]
++    fn square_has_none() {
++        let sq = [v(0., 0.), v(1., 0.), v(1., 1.), v(0., 1.)];
++        assert!(find_slivers(&sq, 0.08, 0.0008, 20.).is_empty());
++        let mut cw = sq.to_vec();
++        cw.reverse();
++        assert!(find_slivers(&cw, 0.08, 0.0008, 20.).is_empty());
++    }
++
++    #[test]
++    fn long_thin_spike_found_either_winding() {
++        // Square with a 2 mm spike, 0.04 mm wide at the root, leaving its right side.
++        let s = [v(0., 0.), v(1., 0.), v(1., 0.48), v(3., 0.5), v(1., 0.52), v(1., 1.), v(0., 1.)];
++        let f = find_slivers(&s, 0.08, 0.0008, 20.);
++        assert_eq!(f.len(), 1);
++        assert_eq!(f[0].at, v(3., 0.5));
++        assert!(f[0].angle_deg < 5.);
++        let mut r = s.to_vec();
++        r.reverse();
++        assert_eq!(find_slivers(&r, 0.08, 0.0008, 20.).len(), 1);
++    }
++
++    #[test]
++    fn wide_rooted_spike_still_has_a_thin_tip() {
++        // 0.1 mm at the root, but its last 1.6 mm is under 0.08 mm: a sliver all the same.
++        let s = [v(0., 0.), v(1., 0.), v(1., 0.45), v(3., 0.5), v(1., 0.55), v(1., 1.), v(0., 1.)];
++        let f = find_slivers(&s, 0.08, 0.0008, 20.);
++        assert_eq!(f.len(), 1);
++        assert!(f[0].thin > 1.5);
++    }
++
++    #[test]
++    fn blunt_corner_holds() {
++        // A 45 degree point is not a sliver however long.
++        let s = [v(0., 0.), v(2., 0.), v(0., 2.)];
++        assert!(find_slivers(&s, 0.08, 0.0008, 20.).is_empty());
++    }
++
++    #[test]
++    fn notch_into_copper_is_not_a_sliver() {
++        // A thin slot cut into the copper: acute on the empty side, reflex on the copper side.
++        let s = [v(0., 0.), v(1., 0.), v(1., 0.48), v(-1., 0.5), v(1., 0.52), v(1., 1.), v(0., 1.)];
++        assert!(find_slivers(&s, 0.08, 0.0008, 20.).is_empty());
++    }
++
++    #[test]
++    fn tip_shorter_than_min_len_is_ignored() {
++        let s = [v(0., 0.), v(1., 0.), v(1., 0.49), v(1.1, 0.5), v(1., 0.51), v(1., 1.), v(0., 1.)];
++        assert!(find_slivers(&s, 0.08, 0.15, 20.).is_empty());
++        assert_eq!(find_slivers(&s, 0.08, 0.0008, 20.).len(), 1);
++    }
++
++    #[test]
++    fn trim_removes_spike_and_keeps_the_rest() {
++        let s = [v(0., 0.), v(1., 0.), v(1., 0.48), v(3., 0.5), v(1., 0.52), v(1., 1.), v(0., 1.)];
++        let t = trim_slivers(&s, true, 0.08, 0.0008, 20.);
++        assert!(find_slivers_in_ring(&t, true, 0.08, 0.0008, 20.).is_empty());
++        // Nothing reaches past the cut, and the square is untouched.
++        assert!(t.iter().all(|p| p.x <= 3.0 - 0.5));
++        for c in [v(0., 0.), v(1., 0.), v(1., 1.), v(0., 1.)] {
++            assert!(t.contains(&c));
++        }
++    }
++
++    #[test]
++    fn hole_ring_copper_side_follows_the_set() {
++        // A hole wound clockwise with a thin spike of void reaching into copper: not a sliver,
++        // because the copper is outside the hole.
++        let hole = [v(0., 1.), v(1., 1.), v(1., 0.52), v(3., 0.5), v(1., 0.48), v(1., 0.), v(0., 0.)];
++        assert!(find_slivers_in_ring(&hole, true, 0.08, 0.0008, 20.).is_empty());
++        // Read on its own it looks like copper and would be flagged.
++        assert_eq!(find_slivers(&hole, 0.08, 0.0008, 20.).len(), 1);
++    }
++
++    #[test]
++    fn fractured_hole_bridge_is_skipped() {
++        // Outer square, bridge in to a square hole and back out, as KiCad fractures fills.
++        let s = [
++            v(0., 0.), v(4., 0.), v(4., 4.), v(0., 4.), v(0., 2.),
++            v(1., 2.), v(1., 3.), v(3., 3.), v(3., 1.), v(1., 1.), v(1., 2.),
++            v(0., 2.),
++        ];
++        assert!(find_slivers(&s, 0.08, 0.0008, 20.).is_empty());
++    }
++}

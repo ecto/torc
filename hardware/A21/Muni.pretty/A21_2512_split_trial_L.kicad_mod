@@ -1,0 +1,7 @@
+(footprint "A21_2512_split_trial_L" (version 20240108) (generator "vcad") (layer "F.Cu")
+  (pad "1" smd rect (at 0.5 -1.47) (size 2.95 1.75) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "2" smd rect (at 0.5 1.47) (size 2.95 1.75) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "3" smd rect (at -1.675 -1.47) (size 0.6 1.75) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "4" smd rect (at -1.675 1.47) (size 0.6 1.75) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (fp_rect (start -2.075 -2.445) (end 2.075 2.445) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)

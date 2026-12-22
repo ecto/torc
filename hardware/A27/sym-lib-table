@@ -1,0 +1,2 @@
+(sym_lib_table (version 7)
+ (lib (name "vcad")(type "KiCad")(uri "${KIPRJMOD}/vcad.kicad_sym")(options "")(descr "Generated torc connectivity symbols")))

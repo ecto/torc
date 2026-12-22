@@ -1,0 +1,4 @@
+(footprint "A24_TP15" (version 20240108) (generator "vcad") (layer "F.Cu")
+  (pad "1" smd circle (at 0 0) (size 1.5 1.5) (layers "F.Cu" "F.Mask"))
+  (fp_rect (start -0.75 -0.75) (end 0.75 0.75) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)

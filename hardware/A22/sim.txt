@@ -1,0 +1,22 @@
+FET fit: kp 169 A/V2, vt0 3.73 V, Cgs 4.89 nF, Cgd 280 pF, Cds 1.54 nF, channel 0.94 mOhm of 3.0
+calibration, gate charge at 50 V 50 A: model Qgs 24.9 nC (sheet 22), Qgd 11.2 nC (sheet 14), plateau 4.52 V (sheet 4.5), Qg to 10 V 65.8 nC (sheet 70)
+calibration, 50 V 50 A resistive, 3 ohm: model td(on) 13 ns (sheet 22), tr 11 ns (sheet 13), td(off) 20 ns (sheet 47), tf 15 ns (sheet 15)
+gate loop inductance from geometry (no planes, so an upper estimate), nH:
+  leg A: A2.0 high 42 low 26; A2.1 high 26 low 24
+  leg B: A2.0 high 38 low 16; A2.1 high 16 low 13
+  leg C: A2.0 high 36 low 15; A2.1 high 12 low 10
+A2.2 commutation loop, strip over plane: copper 1.7 to 4.6 nH for 4 to 1.5 mm effective width, plus 4 to 6 nH assumed for packages, shunt, capacitor and vias: 5.7 to 10.6 nH. A formula estimate, not an extraction. A2.1 has no plane: about 21 nH.
+gate loops are unchanged from A2.1 (the plane also lowers them; not credited here)
+  IDRIVE mA   I A | rise fall ns | mean dV/dt on off V/ns | VDS pk hs ls | Miller ls hs V | src bump V | GL,GH pin min V | shoot A | Eon Eoff uJ | off done ns | sense spike mV, left at 250 ns mV | SP swing mV
+ 5.7nH  100/ 200  20 |  92.0  52.7 |  0.42  0.73 |  60.3  49.3 |  0.73  0.12 |  3.17 |  -1.16  -0.91 |  0.00 |  15.7  44.7 |   192 |  120.2   78.8 |   552
+10.6nH  100/ 200  20 |  78.5  53.1 |  0.49  0.72 |  63.7  52.5 |  0.64  0.26 |  3.03 |  -1.57  -0.91 |  0.00 |  12.1  48.7 |   197 |  166.6  128.6 |   494
+21.0nH  100/ 200  20 |  56.5 145.8 |  0.68  0.26 |  69.3  58.2 |  0.85  0.63 |  2.63 |  -1.83  -0.91 |  0.00 |   8.4  55.0 |   204 |  211.0  175.2 |   412
+ 5.7nH  100/ 200  60 |  68.0  54.1 |  0.56  0.71 |  68.8  53.5 |  1.19  0.21 |  6.66 |  -1.98  -0.91 |  0.00 |  15.7 196.1 |   202 |  196.0  132.1 |  1008
+10.6nH  100/ 200  60 |  45.8 131.8 |  0.84  0.29 |  74.6  58.6 |  0.99  0.50 |  5.86 |  -2.02  -0.91 |  0.00 |  12.2 219.2 |   210 |  308.3  235.2 |   896
+21.0nH  100/ 200  60 |  13.5 128.5 |  2.85  0.30 |  83.5  68.5 |  1.35  1.08 |  4.59 |  -2.17  -0.91 |  0.00 |   8.4 245.6 |   223 |  366.0  306.4 |   728
+ 5.7nH  300/ 600  20 |  18.6  65.9 |  2.06  0.58 |  69.6  59.7 |  0.97  0.65 |  3.41 |  -2.39  -1.94 |  0.00 |  19.4  13.2 |    93 |  643.8  329.5 |  1002
+10.6nH  300/ 600  20 |  12.6  77.3 |  3.04  0.50 |  73.8  60.0 |  0.79  0.92 |  3.34 |  -3.54  -1.94 |  0.00 |  17.4  13.1 |    95 |  579.0  402.3 |   825
+21.0nH  300/ 600  20 |  11.2  69.2 |  3.42  0.56 |  84.4  79.8 |  1.72  1.72 |  3.62 |  -1.65  -1.94 |  0.00 |  13.8  18.8 |    98 |  573.2  461.9 |   705
+ 5.7nH  300/ 600  60 |  29.2  73.5 |  1.31  0.52 |  81.5  70.8 |  1.43  0.92 |  8.69 |  -3.44  -1.94 |  0.00 |  38.2  83.8 |   102 |  896.3  446.1 |  1608
+10.6nH  300/ 600  60 |  28.0  62.1 |  1.37  0.62 |  90.4  85.9 |  1.73  1.67 |  7.82 |  -3.67  -1.94 |  0.00 |  29.3  87.7 |   102 | 1044.0  708.7 |  1405
+21.0nH  300/ 600  60 |  25.2  75.7 |  1.52  0.51 | 105.1  92.5 |  1.90  2.49 |  6.45 |  -4.50  -1.94 |  0.00 |  17.6  94.3 |   112 |  854.7  691.6 |  1149
