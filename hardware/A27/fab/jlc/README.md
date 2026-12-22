@@ -83,11 +83,11 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 The XT30PW(2+2)-M lands on A27 are the mirror image of the part, so **the connector cannot be fitted on the top side**, where the board file, CPL and quote all put it. **A26 has the same fault. A25 is wrong the other way round:** its connectors are assigned to the rear, but its holes fit the part only on the top.
 
 - **Evidence:** the Amass drawing, LCSC's land for the part and nerv's footprint all agree with each other, and both A27 lands are the opposite hand. Every IC on A25-A27, including A25's rear-side U8, has the right hand for its side in the same check, and so do A23's top-side J4 and J5. The view is settled: Amass's front view (looking into the plug, pins down, signals on the right), its product photo and LCSC's 3D model all give the same hand, and none of those depends on how the hole drawing is viewed. LCSC's photos of the real part agree too (checked separately by the audit).
-- **Order checklist:** lay a real connector on a 1:1 print; confirm + and - with a meter on a mated XT30 lead; before sharing a cable with any third-party motor, check its CAN_H/CAN_L order, because pin 3 = CAN_H is torc's own choice and not a standard.
-- **Polarity:** the plug's power cavity is chamfered at the signal end. KiCad's XT30 footprints mark the chamfered end -, so + is the pin farthest from the signals. With the corrected lands that is pin 1 (VBUS48) on J4 and J5, and on nerv.
-- **Fix (approved for the final route, not implemented):** top side, same body position, lands identical to nerv's (1 VBUS, 2 GND, 3 CAN_H, 4 CAN_L).
+- **Order checklist:** lay a real connector on a 1:1 print; check all four contacts with a meter on a real mated pair.
+- **Polarity:** the plug's power cavity is chamfered at the signal end. KiCad's XT30 footprints mark the chamfered end -, so + is the pin farthest from the signals. RobStride's RS02 manual shows the same. With the corrected lands that is pin 1 (VBUS48) on J4 and J5.
+- **Fix (approved for the final route, not implemented):** top side, same body position, un-mirrored holes, **and CAN_H/CAN_L swapped**. The company standard is now RobStride's order: CAN_H is the solder hole nearer the mating face. Un-mirroring moves only the holes; the net swap is a separate change on both connectors.
 
-| | Centre | 1 VBUS48 | 2 GND | 3 CAN_H | 4 CAN_L |
+| | Centre | 1 VBUS48 | 2 GND | 3 **CAN_L** | 4 **CAN_H** |
 |---|---|---|---|---|---|
 | J4 | (13.23, 25.0) | (0, -2.5) | (0, 2.5) | (-1.23, 6.35) | (-3.23, 6.35) |
 | J5 | (46.77, 35.0) | (0, 2.5) | (0, -2.5) | (1.23, -6.35) | (3.23, -6.35) |
@@ -110,6 +110,18 @@ Calculated for the proposed board (two 5.0SMDJ54A, 60 V follower, U7 on a floati
 - **Proposed firmware fix:** with the bridge off, stop the brake once the bus has stayed above 53 V for two full energy budgets, and re-enable it only below 53 V. A bus that stays high with the bridge off is a supply, not regen.
 - **Proposed hardware fix for a supply above 60 V:** cut the input off near 62 V. The clamps protect VM, so opening the input during regen is then acceptable. Either controller needs an added voltage detector for this: on EN for the floating-ground U7, on INP for the TPS48111, which has **no overvoltage pin**. Neither is simulated yet. The TPS48110 has one (within 2 %), but LCSC stock is 14.
 - **Without that cut-off:** bench supplies must be set to 50.4 V or less and current-limited.
+
+### OPEN: bus capacitance and the U2 drain-sense slew limit
+
+U2's VDRAIN pin allows at most 2 V/us (absolute maximum). If the bridge opens at full current with no battery connected, the bus capacitors set the rate: 60 A needs about 30 uF, 69 A about 34 uF, 85 A about 42 uF, **at the voltage the bus reaches**.
+
+Samsung publishes the bias curve for its 10 uF 100 V X7S 1210 parts (weblib.samsungsem.com, 25 C, no AC). Murata's curve for the part fitted here was not available, but it has the same rating, dielectric and size.
+
+| Samsung part | 48 V | 50 V | 57.5 V | 65 V | 75 V |
+|---|---:|---:|---:|---:|---:|
+| CL32Y106KCJ6PJ | 2.77 uF | 2.61 uF | 2.17 uF | 1.84 uF | 1.52 uF |
+
+Eight such parts on VM give about 17 uF at 57.5 V and 12 uF at 75 V, so the slew is roughly 3.5-5 V/us at 60 A. **The limit is not met, and more ceramics cannot fix it:** it would take about 16 of them at 65 V. It needs a bulk capacitor, a lower current, or TI's agreement. An RC filter on the pin is not an option: it is also the charge-pump reference, and the phase pins may not exceed it by more than 5 V.
 
 ### OPEN: plug-in protection
 
