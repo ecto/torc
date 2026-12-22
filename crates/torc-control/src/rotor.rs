@@ -36,7 +36,16 @@ pub struct Rotor {
     /// Mechanical speed [rad/s].
     speed: f32,
     misses: u8,
-    locked: bool,
+    track: Track,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Track {
+    /// No reading yet.
+    None,
+    /// One reading: the angle is known, the speed is not.
+    Angle,
+    Locked,
 }
 
 impl Rotor {
@@ -54,7 +63,7 @@ impl Rotor {
             angle: 0,
             speed: 0.0,
             misses: u8::MAX,
-            locked: false,
+            track: Track::None,
         }
     }
 
@@ -65,14 +74,21 @@ impl Rotor {
             if self.reversed { angle.wrapping_neg() } else { angle }
         });
 
-        if !self.locked {
-            if let Some(angle) = measured {
-                self.position = angle;
-                self.angle = angle;
-                self.speed = 0.0;
-                self.misses = 0;
-                self.locked = true;
+        // The first speed comes from the first two readings in a row, so the
+        // tracker also locks onto a rotor that is already spinning fast.
+        if self.track != Track::Locked {
+            let Some(angle) = measured else {
+                return self.reset();
+            };
+            if self.track == Track::Angle {
+                self.speed = radians(angle.wrapping_sub(self.position)) / self.dt;
+                self.track = Track::Locked;
+            } else {
+                self.track = Track::Angle;
             }
+            self.position = angle;
+            self.angle = angle;
+            self.misses = 0;
             return;
         }
 
@@ -100,7 +116,7 @@ impl Rotor {
 
     /// Forget the track. The next good reading starts a new one.
     pub fn reset(&mut self) {
-        self.locked = false;
+        self.track = Track::None;
         self.speed = 0.0;
         self.misses = u8::MAX;
     }
@@ -130,6 +146,23 @@ impl Rotor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locks_onto_a_rotor_that_is_already_spinning() {
+        const DT: f32 = 1.0 / 24_000.0;
+        // Up to 14000 rad/s electrical, far above any speed the board can drive.
+        for speed in [-2000.0f32, -400.0, 400.0, 2000.0] {
+            let mut rotor = Rotor::new(7, 0.0, false, 1000.0, DT);
+            let mut turns = 0.9f64;
+            for n in 0..2400 {
+                turns += (speed * DT / TAU) as f64;
+                let raw = (turns.rem_euclid(1.0) * 2_097_152.0) as u32 & 0x1F_FFFF;
+                rotor.update(Some(raw), 21);
+                assert_eq!(rotor.misses(), 0, "lost at reading {n}, {speed} rad/s");
+            }
+            assert!((rotor.speed() - speed).abs() < 1.0, "{} for {speed}", rotor.speed());
+        }
+    }
 
     const DT: f32 = 1.0 / 24_000.0;
     const BITS: u32 = 21;
@@ -176,6 +209,7 @@ mod tests {
     #[test]
     fn jump_counts_as_a_miss() {
         let mut rotor = Rotor::new(7, 0.0, false, 1000.0, DT);
+        rotor.update(Some(raw(0.1)), BITS);
         rotor.update(Some(raw(0.1)), BITS);
         rotor.update(Some(raw(0.4)), BITS);
         assert_eq!(rotor.misses(), 1);

@@ -37,6 +37,12 @@ every self-check passes again. Current OUT of the motor is not seen by the
 comparators, only by the software trip (67 A) and the driver's VDS monitor.
 Firmware is not the protection against overvoltage.
 
+Every shutdown at high current dumps the motor's energy into the bus clamp. So
+the drive waits 5 s after one, and after every reset, before it accepts a clear
+or arms again. The third fault that stops a running bridge, each within 60 s of
+the one before, locks it until power-off, across resets. Resets do forget the
+first two. These numbers are provisional.
+
 The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.

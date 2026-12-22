@@ -26,10 +26,13 @@ mod chip {
         }
 
         let drive = settings::CONFIG.and_then(|config| Drive::new(config, reset).ok());
-        let Some(drive) = drive else {
+        let Some(mut drive) = drive else {
             // No usable motor configuration.
             blink(26);
         };
+        if hw::was_locked_out() {
+            drive.lock_out();
+        }
         hw::run(drive, external_clock, core)
     }
 
