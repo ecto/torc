@@ -50,14 +50,17 @@ pub const NTC_BETA: f32 = 3434.0;
 /// Outside these counts the NTC is open or shorted (about -45 and +160 °C).
 pub const NTC_COUNTS: (f32, f32) = (90.0, 3960.0);
 
-/// Brake bank R30A-C [ohm]. NET: 3 x 220 Ω in parallel.
-pub const BRAKE_OHMS: f32 = 220.0 / 3.0;
-/// Brake bank continuous power [W]. BOM: 2 W each, and the board allows at
-/// most 14 % long-run duty at 55 V, which is 5.78 W.
-pub const BRAKE_WATTS: f32 = 5.75;
+/// Brake resistors R30A-C, equal and in parallel. NET. The bank's figures below
+/// all follow from this count.
+pub const BRAKE_RESISTORS: f32 = 3.0;
+/// Brake bank resistance [ohm]. BOM: 220 Ω each.
+pub const BRAKE_OHMS: f32 = 220.0 / BRAKE_RESISTORS;
+/// Brake bank continuous power [W]. BOM: 2 W each, and at most 14 % long-run
+/// duty at 55 V, which is 1.925 W each.
+pub const BRAKE_WATTS: f32 = 1.92 * BRAKE_RESISTORS;
 /// Brake bank pulse energy budget [J]. BOM note: at most 0.5 s full on and 7 J
-/// per resistor. 17.5 J is about 0.5 s at 55 V.
-pub const BRAKE_JOULES: f32 = 17.5;
+/// per resistor. 5.8 J is just under 0.5 s at 55 V.
+pub const BRAKE_JOULES: f32 = 5.8 * BRAKE_RESISTORS;
 
 /// Encoder resolution [bits]. ENC section 7.6.8.
 pub const ENCODER_BITS: u32 = 21;

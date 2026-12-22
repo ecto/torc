@@ -648,7 +648,7 @@ fn repeated_resets_cannot_cook_the_brake() {
                 longest = longest.max(pulse);
             }
             let average = on * watts / SECONDS;
-            assert!(average <= 6.0, "{average} W, reset every {interval} s, {cause:?}");
+            assert!(average <= 2.0 * a27::BRAKE_RESISTORS, "{average} W, reset every {interval} s, {cause:?}");
             assert!(longest <= 0.5, "{longest} s, reset every {interval} s, {cause:?}");
         }
     }
