@@ -634,6 +634,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "torc-control"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "torc-foc",
+ "torc-motor-model",
+]
+
+[[package]]
 name = "torc-foc"
 version = "0.1.0"
 dependencies = [
