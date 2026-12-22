@@ -140,7 +140,9 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 3. **Short on VM at plug-in (blocker, drafted, not simulated):** without a bypass Q7 goes about 50 times over its safe area (S).
    - 2.0k (was 2.2k) from VBUS48 to VM charges the capacitors: about 0.6 s to 44 V, 0.26 J, 1.3 W into a permanent short, 1.7 W at 58 V (C). 2 W surge part.
    - INP comes from VM through a 15 V Zener and 100k / 36k, with a 12 V clamp on INP. Q7 turns on once VM passes 18-24 V and off below 17-23 V (C: 5 % Zener, its drift from -20 to 105 C, INP limits). Required: off at 28 V or less, tolerance and cold included. A 20 V Zener would reach 28.4 V when hot. **Any fault on VM below about 1.15k keeps the board off at 50.4 V**, so this also catches partial shorts, not only hard ones. Without the clamp INP would reach 19.7 V with VM at 88 V, against a limit of 20 V.
-   - U6 must not start before Q7 is on: it draws more power than the bypass can supply, and VM would stall. So U6's EN follows INP through 100k and 470 nF, and U2 stays asleep (ENABLE low).
+   - U6 must not start before Q7 is on: it draws more power than the bypass can supply, and VM would stall. So U2 stays asleep (ENABLE low), and U6 starts only after INP. **Corrected 2026-12-22 (audit):** EN followed INP through 100k and 470 nF, but EN can switch on at 1.10 V while INP may need 2.0 V. In a simple time model (`schematic/start.ts`, C) 101 of 270 tolerance corners then hang at 36 V, VM near 18 V, and 16 at 50.4 V. EN now has its own divider from the 15 V Zener: INP is at 2.04 V before U6 can start. No corner fails from 28 V up; the slowest start at 36 V takes 0.6 s. U6 stops at VM below about 23 V, up to 24.7 V with the highest Zener and hot, so there a little before the planned 24.5 V fault.
+   - **EN's limit is U6's input + 0.3 V (audit).** When VM collapses, the 470 nF would hold EN above it. A diode to VF alone still leaves 0.6-0.9 V, so EN sits behind it on a divider: at most 0.27 V (C).
+   - **U2's supply pin now has 13.3 uF nominal** (audit; its sheet asks for 10 uF, there were 3.3). RVF, 22 ohm before the follower, limits what flows back through QF when VM collapses to 2.7 A; QF is rated 6 A pulsed. It costs about 1.3 V at 60 mA (E). RVF takes about 25 mJ in 0.3 ms (C), its pulse rating is still to be checked.
    - To check: EN against VIN + 0.3 V when the supply is removed, repeated restarts after a fault that clears itself, brown-out at low pack voltage, the overvoltage detector on the same node.
    - It protects at plug-in only. A part that fails while running is item 8.
 4. **Supply current added at turn-off: simulated (S).** Highest phase current that stays under 2 V/us at 50.4 V, capacitors 35 % low, 1 uH and 40 mOhm of lead:
@@ -250,3 +252,5 @@ Dropped during a short pause on 2026-12-22 and requested again. Do not count the
 2. Close items 1-5 on paper and in simulation.
 3. Get approval, then do one final route. KiCad 10.0.9 DRC with refilled zones, read by type; the power-copper gate; a new JLC quote.
 4. Bench checks in `fab/jlc/README.md`, starting at 1 A.
+
+**Boot pin:** PB8 is BOOT0 and CAN_RX, and CAN_RX rests high against R15. So the chip must ignore the pin: option bytes nSWBOOT0 = 0 and nBOOT0 = 1. Firmware refuses to run otherwise. They must be set on every new chip before the first start on the bus.

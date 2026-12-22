@@ -7,17 +7,41 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 | 1 | Phase trip: RPA-C, UPA-C, UC1, UC2 | more than 34.5-36.6 A in a motor wire, both directions | TRIPn low, latch sets, UG1/UG2 pull all six gate inputs low, U2 turns all FETs off, QNF pulls nFAULT low, U1's timer stops too. Motor current runs back into the bus through the body diodes | latch reset, see below |
 | 2 | Sum trip: RS2-4, UC2 | the three phases do not add up to zero, about 8 A | as 1 | as 1 |
 | 3 | Freeze detector: RTx, CTx, UC3 | a high-side input that stays high for 45-71 us | as 1. Stays tripped while U1 still holds the input high | as 1, once the input is low |
-| 4 | Low-side trip: R20-22, U2's amplifiers, UC4 | 45-55 A from the bridge to ground: short through a half bridge, or phase to bus | as 1. Also trips if U2 sleeps, loses its supply, or an amplifier wire is open | as 1, once U2 is awake |
+| 4 | Low-side trip: R20-22, U2's amplifiers, UC4 | 45-55 A from the bridge to ground: short through a half bridge, or phase to bus | as 1. Also trips if U2 sleeps, loses its supply, or an amplifier wire is open. **So a U2 that drops out while running should set the latch by itself** (to be shown on the bench). Only a U2 reset with its amplifiers still on goes unnoticed | as 1, once U2 is awake |
 | 5 | U2's FET and shunt monitors | FET drop above 0.3 V for 2 us; the shunt monitor only from about 250 A | U2 turns all FETs off by itself and pulls nFAULT low, U1's timer stops. **The latch does not set** | firmware over SPI, or an ENABLE pulse. **Without firmware's settings (after a U2 reset) it retries by itself** |
 | 6 | U7 short-circuit: RS1, RISCP | 35-45 A from the supply | PD pulls the gates of Q7 and Q8 to their source: input open, both directions. The bridge is not told | see the finding below |
 | 7 | U7 overcurrent: RIWRN, CTMR, RTMR | about 22 A for about 5 ms | as 6 | see the finding below |
 | 8 | U7 temperature: QT | 150 C at QT | as 6 | EN low or supply off. INP does not release it |
-| 9 | Overvoltage: UOV, REN1-3, DZE | VBUS48 above 60.1-63.3 V | EN/UVLO drops to about 0.63 V, input opens. RBY still charges VM slowly, DVM and the follower hold | **by itself, at once, because it has no hysteresis (open).** It may also release number 8: 0.63 V lies inside the 0.3-0.9 V band where U7 shuts down |
-| 10 | Plug-in: RBY, DZI, RI1, RI2, DCI | VM below 17-23 V | Q7 and Q8 stay off, or go off. RBY alone feeds VM, at most 1.7 W into a short. U6 stays off, so no logic runs | by itself when VM passes 18-24 V |
+| 9 | Overvoltage: UOV, REN1-3, DZE | VBUS48 above 60.1-63.3 V | EN/UVLO drops to about 0.63 V, input opens. RBY still charges VM slowly, DVM and the follower hold | **by itself, at once, because it has no hysteresis (open).** It may also release number 8: 0.63 V lies inside the 0.3-0.9 V band where U7 shuts down. **The bridge has its own trip, number 15** |
+| 10 | Plug-in: RBY, DZI, RI1, RI2, DCI | VM below 17-23 V | Q7 and Q8 stay off, or go off. RBY alone feeds VM, at most 1.7 W into a short. U6 stays off, so no logic runs: it can start only once INP is above 2.04 V, and Q7 is on from 2.0 V at the latest (`start.ts`) | by itself when VM passes 18-24 V |
 | 11 | Bus clamps DVM, DBUS | above about 60 V | conduct. Nothing is switched | by itself. A clamp that fails shorted is caught by 6, 7 and 10 |
 | 12 | Follower QF, DZF, DZFG | VM above about 60 V | VF stays below 60 V, the rest drops across QF | by itself |
 | 13 | 3.3 V missing | U5, U6 or VF gone | U1 stops, ENABLE falls through R3, U2 sleeps, FETs off through U2's internal resistors | back into the tripped state, see below |
 | 14 | Motor sensor wires: RW1-5, DW1, DW2 | winding touches a sensor wire | current limited to about 5 mA on the signal wire (10k) and 30 mA on the ground wire (2.0k) | by itself; the bridge does not trip |
+| 15 | Bridge overvoltage: R6-R8, ROV1, ROV2, UC4 | VM above 60.5-62.6 V, seen after about 20 us | as 1. The bridge stops feeding braking energy into VM. **No firmware needed** | as 1, once VM is below the level |
+
+## Bridge overvoltage (15): what if a part of it fails
+
+Added because number 9 opens the input while the motor may still be braking into VM. Firmware stops at 58.1 and 58.8 V, but not if it hangs.
+
+- **Processor hung:** the comparator and the latch do not need it. R6-R8 are shared with its PA4 pin, which only listens. A hung processor does not change that.
+- **Processor or 3.3 V without power:** the bridge is off already. ENABLE and all gate inputs fall to 0 V through resistors.
+- **UC4 alone without supply:** TI does not say what its outputs do; most likely they stay open. Then 4 and 15 are missing, and the bridge **keeps running** on the other protections. If they pull low, the motor stops.
+- **Output stuck low:** tripped, cannot be released. The motor stays off.
+- **Output stuck open:** the bridge keeps running without this trip until the next start test.
+- **R6 or R7 open, C14 shorted:** the reading falls to 0 V, trip 15 is blind. Firmware sees undervoltage and stops. **R8 open:** trips at once.
+- **One hole left:** faulty firmware that switches PA4 to an output and drives it low. So after the start test firmware locks that pin's setting (the chip has a lock that holds until reset).
+
+### Start test, bridge off, at every start (for firmware)
+
+| Step | Must happen | Otherwise |
+|---|---|---|
+| 1. ENABLE low, U2 asleep. Try to release the latch | **it stays tripped** (LATn low): UC4 reads the sleeping amplifiers as a trip | UC4 has no supply, or its outputs are open: do not start |
+| 2. ENABLE high, wait for U2, release the latch | LATn goes high | a comparator is stuck low or a fault is there: do not start |
+| 3. PA4 as output, high for 10 us (3.3 V stands for 82 V) | **LATn goes low** | trip 15 is dead: do not start |
+| 4. PA4 back to analog, wait 0.2 ms, lock its setting, release the latch | LATn goes high, voltage reading is normal | do not start |
+
+Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Step 1 shows that UC4 works as a whole, step 3 that this one channel does. A failure while running is noticed only at the next start.
 
 ## Latch reset: the motor stays off unless firmware acts
 
@@ -77,12 +101,12 @@ Hard shorts at the bridge, resistive faults below about 20 A, phase to ground be
 
 ## KiCad's electrical check (10.0.9, all severities)
 
-328 messages, every one looked at. KiCad's own netlist has the same 775 connections as `netlist.csv`.
+Repeated after the four corrections: 337 messages, nine more, all of the "one per part" kind. KiCad's own netlist has the same 792 connections as `netlist.csv`.
 
 | Count | Message | Verdict |
 |---|---|---|
-| 284 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
-| 36 | footprint not found | 18 `OPEN:` on purpose; 18 are KiCad standard footprints my scratch setup did not list, checked separately. Four more were missing for real at first (U1, U3, Y1, L1) and are drawn now, see below |
+| 292 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
+| 37 | footprint not found | 18 `OPEN:` on purpose; 19 are KiCad standard footprints my scratch setup did not list, checked separately. Four more were missing for real at first (U1, U3, Y1, L1) and are drawn now, see below |
 | 7 | power input not driven: U2.3, U2.4, U4.3, U5.1, U7.20, D6.2, D6.4 | no fault. These rails arrive through a FET, a diode, a coil or a pad, which KiCad does not count as a source. Traced by hand |
 | 1 | tri-state and open-collector joined: MISO | intended: U2 and U3 share MISO, each has its own chip select, R2 pulls up |
 

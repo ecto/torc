@@ -266,6 +266,20 @@ The levels are a proposal (E), not taken from a standard or from the robot. **Me
 - **Pass: no trip, no reset, no lost CAN message, no jump in the current sum above 2 A, no dip on 3.3 V below 3.0 V.** Afterwards the resistance from pad to pad of every power path has changed by less than 5 %, and no crack shows under the microscope at the shunts, the bus capacitors, the large inductor and the wire pads.
 - One event is a failure. Find the cause, fix it, start again with two boards.
 
+### Proof that every protection works (audit)
+
+The tests above show that nothing trips by mistake. These show that everything trips when it must. On a complete board, limits set beforehand:
+
+| | Test | Pass |
+|---|---|---|
+| 8 | Start and restart at 36 V, 100 times cold and 100 times at 85 C. Then ten bus dips each to 20, 12 and 5 V, 1 to 200 ms long | starts every time within 1 s. After a dip: running, or off and tripped. Never on and off by turns |
+| 9 | Trip each path once for real: freeze, sum, U2's FET monitor at 0.3 V, U7, overvoltage with firmware halted, U2 losing its supply while running | all gates stay off. **Neither a restart of U1 nor a pulse on ENABLE releases it.** U2's FET monitor alone may be released by ENABLE, that is how the chip works |
+| 10 | False trips of U2's FET monitor at full current, board at 85 C, 10 hours | none |
+| 11 | Short in the motor wires through about 20 uH, 10 times, 50.4 V then 59.3 V | trips, board works afterwards, VM peak below 90 V, slope below 2 V/us |
+| 12 | Voltage at the INA241 inputs during dead time, at 30 A | never below -5 V |
+| 13 | Standing still with 30 A in one phase: 2.7 W in a 3 W shunt | resistor stays within its maker's derating curve at the measured board temperature. Otherwise firmware limits current or time at standstill |
+| 14 | Start test of PROTECTION.md, with UC4's supply lifted and with its fourth output lifted | refuses to start both times |
+
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 
 ## Open before the board is final

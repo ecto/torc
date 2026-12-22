@@ -52,8 +52,8 @@ for (const [net, pins] of Object.entries(nets)) for (const pin of pins) {
   fail(!!pinAt(pin), `${pin} does not exist`);
 }
 const open = parts.flatMap(p => pinsOf[kindOf[p.ref]].filter(q => !(`${p.ref}.${q.number}` in netOf)).map(q => ({ pin: `${p.ref}.${q.number}`, q })));
-// Outputs of the two unused comparators may stay open: open drain.
-const mayBeOpen = new Set(["UC3.13", "UC4.13"]);
+// The output of the unused comparator may stay open: open drain.
+const mayBeOpen = new Set(["UC3.13"]);
 for (const { pin, q } of open) fail(q.type === "N" || mayBeOpen.has(pin), `${pin} (${q.name}) is not connected`);
 for (const [pin, net] of Object.entries(netOf)) fail(pinAt(pin)?.type !== "N", `${pin} must stay open, but is on ${net}`);
 for (const [net, pins] of Object.entries(nets)) {
@@ -68,12 +68,13 @@ const V3 = 3.3, mid = V3 / 2;
 const ladder = (top: string, middle: string, bottom: string) => { const i = V3 / (ohms(top) + ohms(middle) + ohms(bottom)); return [i * (ohms(middle) + ohms(bottom)), i * ohms(bottom)]; };
 const [HI, LO] = ladder("RL1", "RL2", "RL3"), [SHI, SLO] = ladder("RL4", "RL5", "RL6");
 const LTH = V3 * ohms("RL8") / (ohms("RL7") + ohms("RL8")), TREF = V3 * ohms("RTR2") / (ohms("RTR1") + ohms("RTR2"));
+const OVT = V3 * ohms("ROV2") / (ohms("ROV1") + ohms("ROV2")), busGain = ohms("R8") / (ohms("R6") + ohms("R7") + ohms("R8"));
 const phaseGain = 10 * ohms("RPA"), lowGain = 20 * ohms("R20"); // V per A
-// phase: current into the motor. down: current from the bridge to ground through the low-side shunt. timer: V on the freeze capacitors.
-const tripped = (phase: number[], down: number[], timer: number[]) => {
+// phase: current into the motor. down: current from the bridge to ground through the low-side shunt. timer: V on the freeze capacitors. vm: bus.
+const tripped = (phase: number[], down: number[], timer: number[], vm = 50.4) => {
   // DRV8353 equation 3: SOx falls for current to ground
   const [IA, IB, IC] = phase.map(a => mid + a * phaseGain), [LA, LB, LC] = down.map(a => mid - a * lowGain), [TA, TB, TC] = timer;
-  const volt: Record<string, number> = { V3, GND: 0, HI, LO, SHI, SLO, LTH, TREF, IA, IB, IC, SUM: (IA + IB + IC) / 3, LA, LB, LC, TA, TB, TC };
+  const volt: Record<string, number> = { V3, GND: 0, HI, LO, SHI, SLO, LTH, TREF, OVT, BUS_MON: vm * busGain, IA, IB, IC, SUM: (IA + IB + IC) / 3, LA, LB, LC, TA, TB, TC };
   const channels = [["4", "2", "16"], ["6", "5", "15"], ["8", "7", "14"], ["11", "9", "13"]];
   return ["UC1", "UC2", "UC3", "UC4"].flatMap(u => channels.filter(([p, n, out]) => netOf[`${u}.${out}`] === "TRIPn" && volt[netOf[`${u}.${p}`]] < volt[netOf[`${u}.${n}`]]).map(c => `${u}.${c[2]}`));
 };
@@ -92,6 +93,16 @@ for (const i of [0, 1, 2]) {
 }
 fail(tripped(zero, [mid / lowGain, mid / lowGain, mid / lowGain], zero).length === 3, "U2 asleep: expected all three low-side trips");
 
+// 1.7 %: 3.3 V +/-1.5 %, resistors. 59.3 V is the highest level of a working system.
+for (const vm of [24, 59.3 * 1.017]) fail(tripped(zero, zero, zero, vm).length === 0, `overvoltage trip already at ${vm.toFixed(1)} V`);
+fail(tripped(zero, zero, zero, 63.3 / 1.017).join() === "UC4.13", "no overvoltage trip at 63.3 V");
+
+// ---- start of U6: only after INP has let Q7 on, and EN6 never more than 0.3 V above VF
+const zi = 1.1 * (ohms("RE6") + ohms("RE7") + ohms("RE8") + ohms("RE9")) / ohms("RE9"), inpThen = zi * ohms("RI2") / (ohms("RI1") + ohms("RI2"));
+fail(inpThen > 2, `U6 can start at INP ${inpThen.toFixed(2)} V, Q7 may need 2.0 V`);
+const enAbove = 0.95 * ohms("RE9") / (ohms("RE8") + ohms("RE9")); // DE6 at 1.3 mA, cold
+fail(enAbove < 0.3, `EN6 up to ${enAbove.toFixed(2)} V above a collapsed VF`);
+
 // ---- wiring that the levels above cannot see: each leg end to end, and the input's short-circuit cut-off
 const wired = (ref: string, ...want: string[]) => want.forEach((net, i) => fail(netOf[`${ref}.${i + 1}`] === net, `${ref}.${i + 1} is on ${netOf[`${ref}.${i + 1}`]}, not ${net}`));
 [["A", "U", "1", "2", "0"], ["B", "V", "3", "4", "1"], ["C", "W", "5", "6", "2"]].forEach(([l, ph, high, low, shunt]) => {
@@ -106,6 +117,8 @@ const wired = (ref: string, ...want: string[]) => want.forEach((net, i) => fail(
 wired("ULAT", "TRIP_CLK", "TRIP_ARM", "LATp", "GND", "LATn", "TRIPn", "V3", "V3"); wired("RCK", "TRIP_CLK", "GND"); wired("RARM", "TRIP_ARM", "GND"); wired("QNF", "LATp", "GND", "nFAULT");
 for (const u of ["UG1", "UG2"]) for (const [a, b, y] of [["1", "2", "3"], ["4", "5", "6"], ["9", "10", "8"]])
   fail(netOf[`${u}.${b}`] === "LATn" && netOf[`${u}.${y}`] === `${netOf[`${u}.${a}`]}g`, `${u} gate ${y} is wired wrong`);
+wired("RE6", "ZI", "ENC"); wired("CE6", "ENC", "GND"); wired("RE7", "ENC", "ENM"); wired("DE6", "VF", "ENM"); wired("RE8", "ENM", "EN6"); wired("RE9", "EN6", "GND");
+wired("RVF", "VM", "VMF"); wired("QF", "VFB", "VF", "VMF"); wired("CVF", "VF", "GND"); wired("R6", "VM", "BUS_MID"); wired("R7", "BUS_MID", "BUS_MON"); wired("R8", "BUS_MON", "GND");
 wired("RS2", "IA", "SUM"); wired("RS3", "IB", "SUM"); wired("RS4", "IC", "SUM");
 wired("RS1", "VBUS48", "VBUSF"); wired("RISCP", "VBUS48", "ISCP"); wired("RSET", "VBUS48", "CSP");
 
@@ -120,7 +133,7 @@ writeFileSync(join(dir, "netlist.csv"), `ref,value,footprint,pin,pin name,net\n$
 const count = (text: string, part: string) => text.split(part).length - 1, sch = readFileSync(`${name}.kicad_sch`, "utf8");
 fail(count(sch, "(global_label ") === Object.keys(netOf).length, `kicad_sch has ${count(sch, "(global_label ")} labels for ${Object.keys(netOf).length} connected pins`);
 console.log(`${parts.length} parts, ${Object.keys(nets).length} nets, ${Object.keys(netOf).length} connected pins, ${open.length} open on purpose`);
-console.log(`phase trip +/-${((HI - mid) / phaseGain).toFixed(1)} A, sum +/-${((SHI - mid) * 3 / phaseGain).toFixed(1)} A, low side ${((mid - LTH) / lowGain).toFixed(1)} A to ground (${LTH.toFixed(3)} V), freeze ${(TREF / V3).toFixed(3)} of 3.3 V`);
+console.log(`phase trip +/-${((HI - mid) / phaseGain).toFixed(1)} A, sum +/-${((SHI - mid) * 3 / phaseGain).toFixed(1)} A, low side ${((mid - LTH) / lowGain).toFixed(1)} A to ground (${LTH.toFixed(3)} V), freeze ${(TREF / V3).toFixed(3)} of 3.3 V, overvoltage ${(OVT / busGain).toFixed(1)} V, INP ${inpThen.toFixed(2)} V when U6 can start first`);
 console.log(`not in the fit check: ${added.join(" ") || "none"}`);
 console.log(`in the fit check, not drawn: ${gone.join(" ") || "none"}`);
 faults.forEach(f => console.error("FAIL", f));

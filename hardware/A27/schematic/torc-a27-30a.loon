@@ -74,7 +74,11 @@
   [two "R" "RBY" "2.0k 2W surge 2512" r25 6 0 "VBUS48" "VM"]
   [d "DZI" "MMSZ5245B 15V" sod 6 1 "VM" "ZI"] [r "RI1" "100k" 6 2 "ZI" "INP"] [r "RI2" "36k" 6 3 "INP" "GND"]
   [d "DCI" "LBZT52C12 12V" sod 6 4 "INP" "GND"]
-  [r "RE6" "100k" 6 5 "INP" "EN6"] [c "CE6" "470n 25V" 6 6 "EN6" "GND"]
+  ; U6 may start only after INP has let Q7 on (2.0 V at most), or it loads VM more than RBY can deliver: see start.ts.
+  ; So EN6 has its own divider from ZI: at EN's lowest threshold, 1.10 V, INP is already at 2.04 V.
+  ; EN6 must never pass VF + 0.3 V. When VF collapses, DE6 holds ENM one diode drop above it, and RE8/RE9 pass on 28 % of that.
+  [r "RE6" "110k 1%" 6 5 "ZI" "ENC"] [c "CE6" "470n 50V" 6 6 "ENC" "GND"] [r "RE7" "20k 1%" 13 0 "ENC" "ENM"]
+  [d "DE6" si d323 13 1 "VF" "ENM"] [r "RE8" "100k 1%" 13 2 "ENM" "EN6"] [r "RE9" "38.3k 1%" 13 3 "EN6" "GND"]
   ; battery-side reading, 1/25
   [r "R37" "120k 0.1%" 6 7 "VBUS48" "VBAT_MID"] [r "R38" "120k 0.1%" 6 8 "VBAT_MID" "VBAT_MON"]
   [r "R39" "10k 0.1%" 6 9 "VBAT_MON" "GND"] [c "C48" "100n" 6 10 "VBAT_MON" "GND"]
@@ -95,7 +99,9 @@
 
   ; ---------- 3. Supplies: 60 V follower (VF) - 5 V - 3.3 V ----------
   ; VF stays below about 60 V because U6 allows 70 V and U2's VM pin 80 V. DZFG protects QF's gate when VM collapses.
-  [ic "QF" "NFET3" "FDN86246" sot 10 0 #[#["1" "VFB"] #["2" "VF"] #["3" "VM"]]]
+  ; CVF: U2's sheet asks for 10 uF at its VM pin. RVF keeps QF's body diode below its 6 A pulse limit when VM collapses: 60 V / 22R = 2.7 A.
+  [two "R" "RVF" "22R 2W surge 2512" r25 13 4 "VM" "VMF"] [two "C" "CVF" bus c12 13 5 "VF" "GND"]
+  [ic "QF" "NFET3" "FDN86246" sot 10 0 #[#["1" "VFB"] #["2" "VF"] #["3" "VMF"]]]
   [two "R" "RF" "10k 0805" "Muni:A1_0805_C20" 10 2 "VM" "VFB"] [d "DZF" "LMSZ5264B 60V" sod 10 3 "VFB" "GND"]
   [d "DZFG" "MMSZ5240B 10V" sod 10 4 "VFB" "VF"] [two "C" "CFG" "100n 100V" "Muni:A1_0805_C20" 10 5 "VFB" "GND"]
   [two "C" "CF" "1u 100V" "Muni:A1_0805_C20" 10 6 "VF" "GND"]
@@ -154,9 +160,11 @@
     #["8" "TREF"] #["7" "TC"] #["14" "TRIPn"] #["11" "V3"] #["9" "GND"]]]
   ; low-side cut-off for shorts before the phase sensor. Current from the bridge to ground pulls SOx DOWN
   ; (DRV8353 equation 3), so this one trips BELOW LTH: 0.646 V = 50 A at 1 mOhm and gain 20.
+  ; Fourth comparator: VM above 61.6 V (60.5-62.6). The input switch opens on overvoltage; this stops the bridge as well, without firmware.
   [ic "UC4" "TLV9024" "TLV9024RTER" rte 10 21 #[#["1" "V3"] #["12" "GND"] #["17" "GND"]
     #["4" "LA"] #["2" "LTH"] #["16" "TRIPn"]  #["6" "LB"] #["5" "LTH"] #["15" "TRIPn"]
-    #["8" "LC"] #["7" "LTH"] #["14" "TRIPn"]  #["11" "V3"] #["9" "GND"]]]
+    #["8" "LC"] #["7" "LTH"] #["14" "TRIPn"]  #["11" "OVT"] #["9" "BUS_MON"] #["13" "TRIPn"]]]
+  [r "ROV1" "3.40k 0.1%" 13 6 "V3" "OVT"] [r "ROV2" "10.0k 0.1%" 13 7 "OVT" "GND"]
   [c "CD_UC1" "100n" 11 12 "V3" "GND"] [c "CD_UC2" "100n" 11 13 "V3" "GND"] [c "CD_UC3" "100n" 11 14 "V3" "GND"] [c "CD_UC4" "100n" 11 15 "V3" "GND"]
   [r "RL1" "2.00k 0.1%" 11 16 "V3" "HI"] [r "RL2" "7.32k 0.1%" 11 17 "HI" "LO"] [r "RL3" "2.00k 0.1%" 11 18 "LO" "GND"]
   [r "RL4" "2.00k 0.1%" 11 19 "V3" "SHI"] [r "RL5" "205R 0.1%" 11 20 "SHI" "SLO"] [r "RL6" "2.00k 0.1%" 11 21 "SLO" "GND"]
