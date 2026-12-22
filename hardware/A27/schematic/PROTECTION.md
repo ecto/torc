@@ -67,6 +67,7 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
   - Not measured. Fast dips while the bridge switches show only on the bench: the long run in `../PHASE-SENSING.md` allows no dip below 3.0 V and no reset, **and has to run with this level set.**
 - Neither nerv nor another drive on that port saw overcurrent or low voltage around that moment. A clamp can short for a few milliseconds and burn open while U1 lives on its capacitors, hangs, and then reports a clean watchdog restart. If nobody can look it up, it is an event.
 - No USB plugged in. It keeps U1 supplied when VM is gone. The board cannot tell, so a person has to check.
+- **Not a bench build of the firmware.** Those do not listen before their first report, so it can go out before a failing supply shows. On the bench every restart nobody ordered is an event.
 - It is the first one on this drive since its last service. **After a second one the drive is out until the cause is found.** That is about the firmware, not the clamps.
 
 **Not usable yet:** the present firmware reports "watchdog" whenever that flag is set, even with a brown-out flag next to it. The format for all causes is planned (draft PR #24), not built. Until it is, every such restart is an event. Firmware also stops itself through the watchdog on purpose, after an internal error or when its clock fails; that looks the same and counts the same. This decides only about the clamps, not what the robot does while a drive is silent.
