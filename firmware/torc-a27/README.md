@@ -15,6 +15,7 @@ cargo test --test netlist -- --ignored                       # pins against the 
 |---|---|
 | (none) | No motor is configured (`src/settings.rs`), so the bridge timer never starts |
 | `example-motor` | Made-up motor, so that everything gets compiled. Never run a motor with it |
+| `bench` | Bench only: current along a fixed angle, at most 3 A for 10 s, to find how the encoder is mounted. Visible in CAN frame 0x300. A normal build cannot be switched into it |
 | `internal-clock` | Ignore Y1. The drive will not arm and CAN stays silent |
 
 ## What turns the bridge off

@@ -14,6 +14,25 @@ pub fn cos(x: f32) -> f32 {
 
 #[inline]
 pub fn sqrt(x: f32) -> f32 {
+    // Cortex-M4F has an instruction for it, which libm does not use. rustc has no
+    // float registers for this target's assembly, so borrow one and restore it.
+    #[cfg(all(target_arch = "arm", target_abi = "eabihf"))]
+    {
+        let bits: u32;
+        // SAFETY: changes only its own operand. s0 is put back.
+        unsafe {
+            core::arch::asm!(
+                "vpush {{s0}}",
+                "vmov s0, {x}",
+                "vsqrt.f32 s0, s0",
+                "vmov {x}, s0",
+                "vpop {{s0}}",
+                x = inout(reg) x.to_bits() => bits,
+            );
+        }
+        f32::from_bits(bits)
+    }
+    #[cfg(not(all(target_arch = "arm", target_abi = "eabihf")))]
     libm::sqrtf(x)
 }
 

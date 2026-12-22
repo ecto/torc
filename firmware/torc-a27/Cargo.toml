@@ -15,6 +15,9 @@ repository = "https://github.com/ecto/torc"
 internal-clock = []
 # Build in a made-up motor so the whole firmware compiles. Never run a motor with it.
 example-motor = []
+# Bench mode: current along a fixed angle. CAN frame 0x300 shows it. A normal
+# build does not contain it, so nothing sent over CAN can switch it on.
+bench = ["torc-control/bench"]
 
 [dependencies]
 torc-control = { path = "../../crates/torc-control" }

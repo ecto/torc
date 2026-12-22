@@ -34,11 +34,14 @@
 
 pub mod a27;
 pub mod angle;
+#[cfg(feature = "bench")]
+pub mod bench;
 pub mod brake;
 pub mod config;
 pub mod current;
 pub mod drive;
 pub mod fault;
+pub mod mounting;
 pub mod rotor;
 
 pub use config::{Config, ConfigError, Limits};

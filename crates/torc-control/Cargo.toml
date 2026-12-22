@@ -6,9 +6,17 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Current along a fixed angle, for the bench only. Never in a normal build.
+bench = []
+
 [dependencies]
 torc-foc = { workspace = true }
 libm = { workspace = true }
+
+[[test]]
+name = "bench"
+required-features = ["bench"]
 
 [dev-dependencies]
 torc-motor-model = { path = "../../sim/motor-model" }

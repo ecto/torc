@@ -164,6 +164,9 @@ Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 The bytes of Command, Status and Motion are described in
 `firmware/torc-a27/src/can.rs`.
 
+A bench build also uses 0x500 + node (host → drive) and 0x580 + node (drive →
+host), described in the same place. A normal build ignores them.
+
 ### Limits
 
 Tells the host how much current it can have, and warns it before that drops, so
