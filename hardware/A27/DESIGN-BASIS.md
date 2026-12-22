@@ -129,7 +129,11 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 
 ## Open items
 
-1. **Freeze detector (part of the 30 A design):** watches for a high side that stays on too long, one timer per leg on the high-side input before the buffer. Not for a missing low side: low sides are off in valid states, and at full modulation one may not turn on at all. Longest normal on-time is 40.6 us, so the shortest trip must stay above 43 us, and the timer must reset within the 1.04 us low window. Draft: RC of 47.5 us, threshold 0.67 of the 3.3 V rail, reset through a diode and 100 ohm: 44.5-55.8 us (C, +/-6 % RC, incomplete reset included). Turn-off after a freeze that starts at up to 32 A: 43-45 A (S, 52 and 60 us). A freeze during an overcurrent is not covered.
+1. **Freeze detector (part of the 30 A design):** watches for a high side that stays on too long, one timer per leg on the high-side input before the buffer. Not for a missing low side: all low sides are off in valid idle states.
+   - At full modulation the high-side input is high for at most 40.1 us and low for at least 1.54 us; the low-side input is high for 0.54 us. Dead time (0.5 us) delays only rising edges (firmware, corrected).
+   - Draft: 22.6k and 2.2 nF C0G, threshold 0.68 of the 3.3 V rail, reset through 150 ohm and a BAS70. Trips after **43-63 us** (C: 1 % resistor, 5 % capacitor, 1 % threshold, 0.40 V left by the diode, 5 uA hot leakage assumed).
+   - **Not a BAT54 or similar.** Its hot leakage (50 uA assumed) charges the capacitor and could trip after 29 us, in normal running. A silicon diode leaves about 0.7 V and could trip at 40.5 us. The BAS70's hot leakage still has to be read from its data sheet.
+   - Turn-off after a freeze that starts at up to 32 A: 46 A at worst (S, 64 us timer). A freeze during an overcurrent is not covered.
 2. **Overvoltage detector hysteresis:** it reconnects about 170 us after a trip with VM still about 6 V higher (S). No values chosen.
 3. **Short on VM at plug-in (blocker):** Q7 goes about 50 times over its safe area (S). Proposal: 2.2k from VBUS48 to VM, and INP released only once VM is above about 3 V. About 110 ms to charge, 1.2 W into a permanent short (C, scaled from a 10k run), so the resistor needs a larger package. The release circuit is not designed, and a short that appears only at a higher voltage is missed.
 4. **Supply current added at turn-off: simulated (S).** Highest phase current that stays under 2 V/us at 50.4 V, capacitors 35 % low, 1 uH and 40 mOhm of lead:
@@ -153,7 +157,7 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
    |---|---|---|---|---|
    | 70 C | 96-110 C | 30-38.5 A peak | 119-150 C | 20.5-26.5 A |
    | 85 C | 112-126 C | 22-28.5 A peak | 136-168 C | 15-19.5 A |
-   About 19 W of loss at 30 A peak (E). At an 85 C housing U1 (STM32G431CBU6) and J6 are at their 85 C limit; U1 needs a higher temperature grade.
+   About 19 W of loss at 30 A peak (E). At an 85 C housing U1 (STM32G431CBT6) and J6 are at their 85 C limit; U1 needs the 125 C grade (suffix 3); a stock search found none in LQFP-48. Y1 is rated to 105 C, U3 to 125 C, U4 to 150 C. **Firmware today refuses to arm at 85 C on the NTC and cuts current to zero at 100 C, so the drive would not start at an 85 C housing.** Nothing protects a motor standing still at 30 A yet; a heating model per phase is planned and needs simulated or measured heating curves.
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
 11. **Motor inductance** must be measured before any motor runs at full rating.
 12. **D6:** three parts lists name three different LEDs: `torc-a27-bom-lcsc.csv` XL-1515RGBC-WS2812B (C48586673), `fab/jlc/torc-a27-jlc-bom.csv` SK6805-EC15 (C2890035), `fab/torc-a27-bom-circuithub.csv` IN-PI15TAT5R5G5B. The first is the newest choice, because the SK6805 needs 0.78 x VDD at its data input, more than U1 can guarantee. The footprint is drawn for the SK6805, and the pinouts differ. Settle the part, then its footprint and rotation, and make all lists agree.
