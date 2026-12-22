@@ -42,14 +42,14 @@ A short **in the motor or its wires** passes through the sensor, also to ground 
 | Setting | Trips at (C) | Time |
 |---|---|---|
 | Firmware today: 0.6 V, 2 us | 79-236 A | 2 us + 0.2 us + up to 0.36 us gate discharge |
-| **Proposed first: 0.3 V, 2 us** | 40-118 A | 2 us + 0.2 us + up to 0.36 us |
+| **Agreed first setting: 0.3 V, 2 us** | 40-118 A | 2 us + 0.2 us + up to 0.36 us |
 | Later, only if the bench shows clear margin: 0.3 V, 1 us | 40-118 A | 1 us + 0.2 us + up to 0.36 us |
 | Chip default after a reset, TI contradicts itself: 0.6 V, 4 us (Table 17) or **1 V, 2 us** (Figure 60) | 79-236 A or **132-393 A** | 4 us or 2 us, + 0.2 us + up to 0.36 us |
 
 - TI gives the 1, 2 and 4 us as typical only, no tolerance.
 - **Why not 1 us at once:** at turn-on the full gate charge takes about 0.72 us (72 nC at 100 mA), and the FET drops below 0.3 V only near the end of that. About 0.3 us would be left if the timer starts with the gate command; TI does not say when it starts. The same time also applies to the shunt monitor.
 - 0.3 V needs a bench check for false trips at full current, hot and cold. At its lowest, 40 A, it is 3.4 A above the highest phase-sensor trip (36.6 A), and only 1.5 A above the highest phase trip of today's circuit (38.5 A). Either may then fire first; both latch.
-- **Gap: a U2 reset without a fault signal goes unnoticed.** Firmware checks the registers only at each start. The defaults then also bring gate drive at 1 A / 2 A and gain 20. In today's circuit (gain 10) current then reads double: the comparators trip at about half the current, the safe direction, but torque current is halved. With the circuit proposed here gain 20 is already the setting, and the phase sensors do not depend on U2. Proposed by firmware, not built: read one register every 10 ms while running.
+- **Gap: a U2 reset without a fault signal goes unnoticed.** Firmware checks the registers only at each start. The defaults then also bring gate drive at 1 A / 2 A and gain 20. In today's circuit (gain 10) current then reads double: the comparators trip at about half the current, the safe direction, but torque current is halved. With the circuit proposed here gain 20 is already the setting, and the phase sensors do not depend on U2. Agreed, to be built after the final netlist: firmware reads one register every 10 ms while running, interrupt time measured first. Wrong settings mean bridge off, a named fault and no automatic restart; a failed read counts only after a few in a row.
 - **Gap that stays:** phase to ground before the sensor has one fast catcher. A second would need a shunt between the bus capacitors and the high sides, which adds inductance exactly where it hurts. Better: keep that copper short and well spaced, and cover the case in the burn test.
 - **None of these saves the board in a hard short.** The current is in the hundreds of amps before anything reacts, and opening then exceeds U2's 2 V/us. "May die, must not burn" still needs the burn test.
 - In the motor wires, phase sensing covers shorts with a loop of at least about 15 uH at a 50 A limit, 9 uH at 59 A (C, worst case).
