@@ -2,6 +2,8 @@
 
 **Board under test:** `hardware/A27/torc-a27.vcad` (`torc-a27b` patched build: 103 footprints, 76 routed electrical nets / 105 KiCad netlist nodes, 2,061 traces, 450 vias, 2 filled copper zones `In1.Cu` `GND` + `In2.Cu` `VM`, 4-layer 60 mm disc, 2 oz outer / 1 oz inner).  
 **Simulator:** Native Rust `vcad-ecad-sim` (SPICE2 Trapezoidal MNA, microstrip/differential-pair impedance, via thermal resistance, STM32G4 pinmux + widest-path copper bottleneck audit) — source in `hardware/source/torc_a27_sim.rs`.  
+> **DO NOT ORDER (2026-12-22).** The verdict below is withdrawn: the battery input reaches Q7 through one signal-width track and one via, which these passes did not check. See `POWER-COPPER.md`. The 82.8 V hot-plug PASS is also wrong (see `fab/jlc/README.md`).
+
 **Pre-Fab Verdict:** **READY FOR FAB — 0 CRITICAL SHOWSTOPPER FAILS, 0 WARNINGS ACROSS ALL 6 SIMULATION PASSES**, **0 `vcad` DRC errors**, **0 KiCad 9.0.3 DRC errors & 0 unconnected items (with filled `In1.Cu` and `In2.Cu` zones)**, and **0 CircuitHub blockers (`orderable: true` on Rev 2 `84631` at qty 10 & 25)**.
 
 ---
