@@ -40,12 +40,22 @@ Firmware is not the protection against overvoltage.
 Every shutdown at high current dumps the motor's energy into the bus clamp. So
 the drive waits 5 s after one, and after every reset, before it accepts a clear
 or arms again. The third fault that stops a running bridge, each within 60 s of
-the one before, locks it until power-off, across resets. Resets do forget the
-first two. These numbers are provisional.
+the one before, locks it until power-off, across resets. These numbers are
+provisional.
+
+A reset forgets the first two faults. So a host that resets or power-cycles the
+chip gets more tries, without limit, but still at least 5 s apart. The clamp must
+survive that, or the count has to survive a reset too.
 
 The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.
+
+With the bridge off, the brake also stops after two energy budgets (35 J) if the
+bus has not been below 53 V in between: something like a full 14S pack is then
+holding it up. It comes back once the bus has dropped below 53 V.
+Until then the drive can still arm between 53 and 54 V, without a brake:
+regeneration then ends in an overvoltage fault.
 
 ## Timing
 

@@ -378,8 +378,13 @@ impl Drive {
             driver_enable: self.driver_enable(),
             clear_break,
             // The brake only takes energy out of the bus, so it stays available
-            // in every state. Its energy budget applies throughout.
-            brake: self.brake.update(self.v_bus, self.config.limits.brake, DT),
+            // in every state, within its own energy limits.
+            brake: self.brake.update(
+                self.v_bus,
+                self.config.limits.brake,
+                self.applied.is_some(),
+                DT,
+            ),
         }
     }
 
