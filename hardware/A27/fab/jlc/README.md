@@ -152,14 +152,15 @@ Nothing clamps VBUS48 when a live supply is plugged in, and no nearby site was f
 - The brake (3× 220 Ω, about 49 W at 60 V, about 6% long-run duty) depends on firmware. With the MCU halted or in reset it does nothing.
 - `SIMULATION-REPORT.md` pass 4 calls an 82.8 V hard-plug peak a PASS against the 100 V FETs only. That peak exceeds U6 (70 V) and U2 VM (80 V), so the PASS should not be relied on.
 
-> **Current proposal (supersedes the single 51 V clamp below; not implemented, needs approval):** option C with **two 5.0SMDJ54A in parallel** (Liown C2990374, 2,290 in LCSC stock, $0.22), U7 on a floating ground, and brake resistor R30C removed to make room.
-> - **Keeps the 60 A rating.** With the two parts at opposite ends of their tolerance, the bus reaches 74 V at 60 A (81 V hot) and 76 V at the 69 A trip (83 V hot). The busier part takes 3.2 / 3.6 kW against about 4.5 kW available hot. At 90 A it is at its limit (4.7 kW).
-> - **Why not limit the trip to 45 A:** the on-chip comparators see only current into the motor, so they cannot guarantee it.
-> - **Why 54 V parts:** breakdown is 60 V minimum at 25 C, above the 57.5 V at which the firmware's 56 V fault can arrive (+/-1.5 V reading error). A 51 V part can start conducting at 56.7 V.
-> - **Fit (land and body check only, not routed):** (13.5, 14.3) turned 90 degrees and (15.3, 47.8). C31, C32, R1, R2, R4 and TP1 move; C31 moves about 16 mm. **R30C has no other site**, so the brake drops to two resistors: 110 Ohm, two thirds of today's power. No nearby site was found for the small VBUS48 clamp either.
-> - **Cost at 100:** about +$0.48 in parts.
+> **Current design basis (2026-12-22; on paper only, waiting for Cam). It replaces everything below in this section, including the 60 A rating.**
+> - **Rating: 12S, 24 A peak / 17 A RMS phase current, motor inductance at least 240 uH per phase.** 30 A peak / 21 A RMS only after a fast firmware cut-off (bridge off within one control period of crossing the trip) is shown in the emulator and on a bench. Calculated, not measured.
+> - **Bus:** fourteen 10 uF 100 V ceramics and one 5.0SMDJ54A clamp on VM. More current than this exceeds the 2 V/us limit on U2's drain-sense pin or the clamp's hot capability.
+> - **Input:** TPS48111 with a current shunt instead of the LM74502, because it detects a short circuit. Its VS and current-sense pins only tolerate -1 V, so it needs added protection against a reversed supply. Not simulated yet.
+> - **No brake on the board.** The board may then only be used on a supply with a working hardware brake sized for the whole robot's regeneration, and which reports a failed brake. The supply brake must turn on before the board's own regen taper and fault; the levels are still being agreed.
+> - **Supply must be fused.** Input current limit: 17 A for up to 1 s, 10 A average, in firmware, with the TPS48111's slow timer as backup.
+> - A joint held up against gravity falls when the board loses power or faults. The board has no holding brake.
 
-**Recommendation for Cam (updated 2026-12-22): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
+**Earlier recommendation (superseded, kept for the analysis): option C. Rate the board 12S and protect in two stages, with no firmware in the protection path. Not implemented; needs approval.**
 
 Worst case used: all bridge FETs turn off at 60 A peak with the battery disconnected, so 60 A flows into VM. Bus capacitors are ignored (they only help). Clamp voltages are datasheet maximum at 25 C, interpolated between breakdown and rated current. At about 100 C add roughly 6 V (typical TVS drift).
 
