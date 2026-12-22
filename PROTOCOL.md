@@ -153,9 +153,10 @@ Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 
 | ID | Direction | Name | Rate | State |
 |----|-----------|------|------|-------|
-| 0x100 + node | host → drive | Command | at least every 100 ms while running | in firmware |
+| 0x100 + node | host → drive | Command | at least every 100 ms while running | in firmware, **without the supply limits** |
 | 0x180 + node | drive → host | Limits | 100 Hz | **specified, not in firmware yet** |
 | 0x200 + node | drive → host | Status | 100 Hz | in firmware |
+| 0x280 + node | drive → host | Supply | 100 Hz | **specified, not in firmware yet** |
 | 0x300 + node | drive → host | Motion | 100 Hz | in firmware |
 
 The bytes of Command, Status and Motion are described in
@@ -183,7 +184,8 @@ as the warning. Several can be set at once.
 | 0 | Voltage: the bus is too low or too high | low: motoring. High: braking |
 | 1 | Board temperature | both |
 | 2 | Phase heating, mostly at standstill | both |
-| 3-7 | Reserved: sent as 0, ignored by the host | |
+| 3 | Supply current limit, see below | draw: motoring. Feedback: braking |
+| 4-7 | Reserved: sent as 0, ignored by the host | |
 
 **Limits.** The largest q current, in either direction, that the drive follows
 right now. Braking means that torque and speed have opposite signs. Everything
@@ -204,7 +206,8 @@ from any cause.
 Phase heating follows from the current, so its time is a real countdown: a
 current above what the drive can hold for ever starts one at once. Board
 temperature is extrapolated and less certain. Low voltage depends on the pack
-and on every other load, so it is sent as 65534. The time is an estimate, not a
+and on every other load, and the supply limit on the host, so both are sent as
+65534. The time is an estimate, not a
 promise, and it gets shorter if the current rises.
 
 **What the host does**
@@ -216,10 +219,78 @@ promise, and it gets shorter if the current rises.
 - This frame does not announce faults. A fault turns the bridge off at once and
   without warning.
 
+### Supply current limits
+
+PROPOSED, not agreed with a host yet. The pack can only give, and take back, so
+much. The host divides that between the drives, and sends each its share in
+every Command. The drives do not divide it among themselves.
+
+Command grows from 4 to 8 bytes:
+
+| Byte | Type | Meaning |
+|------|------|---------|
+| 0-3 | | As today: flags, counter, q current |
+| 4-5 | u16 | Draw limit: most supply current the drive may take [10 mA] |
+| 6-7 | u16 | Feedback limit: most supply current it may give back [10 mA] |
+
+- **Range:** 0 to 10000 (100 A). Anything above is invalid.
+- **Upper bound:** the drive has its own for each direction, set when it is
+  built. A higher value is cut to it.
+- **Zero draw** means no motoring torque. It is not a fault.
+- **Zero feedback** means that the drive brakes only as hard as its own losses
+  and the motor's use up the energy. **A joint driven by its load then moves
+  faster.** The host must not send it to a joint that is lowering a load.
+- **Missing, invalid or older than 50 ms:** each limit becomes the smaller of
+  its last valid value and a fixed safe value. Losing a limit never raises it.
+  A 4-byte Command counts as missing limits. After 100 ms without a new Command
+  the bridge turns off, as today.
+
+Supply (0x280 + node) reports what the drive really uses:
+
+| Byte | Type | Meaning |
+|------|------|---------|
+| 0 | bits | 0: draw limit is reducing current. 1: feedback limit is. 2: safe values in use |
+| 1 | u8 | Counter of the Command these limits came from |
+| 2-3 | u16 | Draw limit in use [10 mA] |
+| 4-5 | u16 | Feedback limit in use [10 mA] |
+| 6-7 | i16 | Supply current, calculated, positive when drawing [10 mA] |
+
+**Changing the shares.** The sum must stay under the pack's limit even if a
+drive misses a Command:
+
+1. Lower the drives that get less.
+2. Wait until each of them reports the lower limit in Supply. One that stays
+   silent counts with its old limit.
+3. Only then raise the others.
+
+When the pack's own limit falls, a drive that misses the Command keeps its old
+limit for up to 50 ms. The pack has to tolerate that, or the host has to act
+that much earlier. The safe values of all drives together must also fit under
+the lowest limit at which the pack is used.
+
+**How the drive knows its supply current.** A27 has no sensor for it that the
+processor can read. It is the sum over the three phases of duty times phase
+current. Motor resistance and bus voltage do not enter, so a hot motor does not
+change the error. Calculated for 3 mΩ shunts, gain 10, 24 kHz and 30 A, not
+measured:
+
+| Error | Size | Effect |
+|-------|------|--------|
+| Amplifier gain ±3 %, shunt and ADC reference about ±2 % (assumed) | ±5 % of the value | either way |
+| Zero drift after calibration, 10 µV/°C over 60 °C | up to 0.35 A at full duty, near 0 at low speed | either way |
+| Dead time, 0.5 µs | up to 0.7 A, in proportion to phase current, at any speed | draw reads high, feedback reads low |
+| Switching loss and the board's own supply (estimated) | about 0.2 A | draw reads low, feedback reads high |
+
+The firmware can correct for dead time, because it knows the current's
+direction. What is left is covered by a reserve of **5 % + 0.6 A**, which the
+drive takes off each limit itself, so the host does not add one. At low speed a
+drive takes well under 1 A even at full torque, so there the fixed part
+dominates: a draw limit of 0.6 A or less allows no motoring at all.
+
 **Still open**
 
+- The safe values, the upper bounds and the 50 ms.
 - How much warning the host needs to put a load down. A peak current lasts only
   seconds, so the host must know this before it asks for one.
-- The voltage at which the warning starts. It depends on where the pack switches
-  itself off.
+- The voltage at which the warning starts.
 - The temperatures and the heating model.
