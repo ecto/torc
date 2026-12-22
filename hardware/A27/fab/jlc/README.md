@@ -91,9 +91,30 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 - The brake (3× 220 Ω, about 49 W at 60 V, about 6% long-run duty) depends on firmware. With the MCU halted or in reset it does nothing.
 - `SIMULATION-REPORT.md` pass 4 calls an 82.8 V hard-plug peak a PASS against the 100 V FETs only. That peak exceeds U6 (70 V) and U2 VM (80 V), so the PASS should not be relied on.
 
-Options, which can be combined:
+**Recommendation for Cam (2026-12-22): rate the board 12S and protect in two stages. No firmware in the protection path. Not implemented; needs approval.**
 
-1. **Raise the weak parts (recommended for the next rev):** a 100 V buck in place of U6, and feed U2 VM from a filtered/clamped or regulated supply (VDRAIN stays on the bus). This is the only option that removes the U6 problem at the source. Footprint change.
+1. **Bus clamp:** replace D4 (SMAJ58A, 400 W) with a 5 kW 5.0SMDJ51A in SMC. Its rated clamp is 82.4 V at about 60 A, so the bus stays under the 100 V FETs and capacitors and U2's 102 V VDRAIN/SHx limit, with about 17 V to spare. The present SMAJ58A is rated for only 4.3 A; at 60 A it is far outside its rating and does not clamp usefully.
+2. **Local supply for the weak parts:** feed U6 VIN and U2 VM (not VDRAIN) through a 100 V N-FET source follower with its gate held by a 60 V Zener (D8's part, already on the BOM), a 100 k resistor and a gate-source Zener. Those pins then stay below about 60 V while the bus is at 82 V.
+
+| | Today (SMAJ58A) | 5 kW TVS only | Recommended (TVS + follower) |
+|---|---|---|---|
+| Bus at 60 A peak | not limited | <= 82.4 V | <= 82.4 V |
+| FETs / caps, 100 V | not protected | OK | OK |
+| U2 VM, 80 V | not protected | **exceeded** | OK, <= ~60 V |
+| U6, 70 V | not protected | **exceeded** | OK, <= ~60 V |
+| Added parts | - | swap 1 | swap 1, add 4 small |
+| Added cost, estimate | - | ~$0.30 | ~$0.50 |
+| Added area, estimate | - | ~35 mm2 | ~65 mm2 |
+
+- **Energy:** stored winding energy is 0.75 x L x Ipk^2 (three-phase, L per phase). At 60 A peak and an *assumed* 100 uH that is 0.27 J. The ~90 uF nominal on VM alone would let 50.4 V rise to about 92 V, or about 120 V if DC bias halves it. A 5 kW (10/1000 us) TVS handles several joules in a single pulse. L must be confirmed per motor.
+- **What it does not cover:** a motor that keeps being driven mechanically, with back-EMF above the clamp. No TVS absorbs continuous regen. That needs a speed limit for the motor/pack combination, or a larger brake.
+- **Still to check before approval:** 5.0SMDJ51A stock at JLC (my search could not confirm it), follower FET choice, SOA and heating at the U6 + U2 current (~0.15 A assumed), and U2 behaviour with VM below VDRAIN.
+- **Related fault, U7:** its SRC pin may not exceed VS. VS is clamped at 60 V by D8 while SRC follows the pack until the OV trip (up to 69.3 V). At 12S this does not arise in normal use; it does if the bus rises with the input FETs on. A 12S OV trip near 56-58 V reduces the exposure.
+- **14S:** not supported. With 0.1 % dividers and VREFINT correction the worst-case bus reading is still about +/-1.2 V at 60 V (dividers 0.58 %, VREFINT temperature drift 0.62 %, calibration and ageing ~0.15 %, ADC errors ~0.65 % *assumed*, since ST gives no guaranteed maximum at our conditions). A full 14S pack (58.8 V) and the 60.60 V minimum OV trip are 1.8 V apart; two-sided error needs 2.4 V.
+
+Earlier list of options, for reference (which can be combined):
+
+1. **Raise the weak parts :** a 100 V buck in place of U6, and feed U2 VM from a filtered/clamped or regulated supply (VDRAIN stays on the bus). This is the only option that removes the U6 problem at the source. Footprint change.
 2. **Firmware brake and regen limit (needed either way):** brake on near 60 V, below the 60.60 V OV minimum, with regen current cut back when the brake reaches its energy limit. Leaves about 1 V over a full 14S pack (58.8 V), so ADC tolerance matters. No protection if firmware is not running.
 3. **Hardware comparator on the brake gate:** works without the MCU. Adds back the comparator A27 removed.
 4. **Bigger TVS (SMBJ/SMCJ58A):** lower dynamic resistance, so a lower clamp at the same current, but breakdown alone can reach about 71 V. Cannot protect U6 by itself.
@@ -112,5 +133,8 @@ No STM32 firmware or programming script lives in this repo, so nothing sets this
 - **U3 firmware:** the MT6835 needs a new driver (SPI mode 3, ≤16 MHz, 24-bit commands). It is not register- or frame-compatible with the MA730. Pin moves: ENC_CS PC4 → PB1, ENABLE PC6 → PB11.
 - **U6 idle current:** LMR51606**YF** is forced-PWM, so no-load input current is in the mA range instead of the µA range of the PFM part (YDBVR, 2 in stock). Matters for battery storage; not measured.
 - **R30A–C:** 13.75 W each at 55 V full-on. The AS12 choice assumes ≤0.5 s full-on events (≤7 J per resistor) and ≤14% long-run duty. Firmware must enforce both.
-- **L1 (open):** 0.92 A saturation is below U6's current limit (1.1 A typ / 1.4 A max). No stocked 3×3 mm 10 µH part exceeds 1.4 A. FNR4030S100MT (C167879, 4×4 mm, 2.4 A) does, but needs a footprint change.
+- **L1:** changed to FNR4030S100MT (approved by Cam). Rated saturation 1.95 A (2.40 A is the typical figure LCSC lists) against U6's 1.4 A maximum peak limit. 3.0 mm tall.
+- **Clock:** Y1 (25 MHz CMOS) drives PF0/OSC_IN; +/-50 ppm all-in to 105 C. FDCAN cannot meet tolerance from HSI16 (-2/+1.5 % over temperature).
+- **Battery-side sense:** VBUS48 /25 on PA2 with 100 nF (about 1 ms). 100 V gives 4.0 V, the pin's abs max, and there is no clamp diode to back-feed an unpowered MCU. Slow state checks only.
+- **Not added:** motor thermistor input (no free connector position) and a W-leg temperature sensor (would widen the reroute).
 - **Placement rotations:** not verified yet. Every polarized part must be checked in JLC's preview, and "Confirm Parts Placement" turned on, before any order.
