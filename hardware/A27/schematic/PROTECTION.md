@@ -32,16 +32,33 @@ Added because number 9 opens the input while the motor may still be braking into
 - **R6 or R7 open, C14 shorted:** the reading falls to 0 V, trip 15 is blind. Firmware sees undervoltage and stops. **R8 open:** trips at once.
 - **One hole left:** faulty firmware that switches PA4 to an output and drives it low. So after the start test firmware locks that pin's setting (the chip has a lock that holds until reset).
 
-### Start test, bridge off, at every start (for firmware)
+### Start test, bridge off, once after every restart of U1 (for firmware)
 
 | Step | Must happen | Otherwise |
 |---|---|---|
-| 1. ENABLE low, U2 asleep. Try to release the latch | **it stays tripped** (LATn low): UC4 reads the sleeping amplifiers as a trip | UC4 has no supply, or its outputs are open: do not start |
-| 2. ENABLE high, wait for U2, release the latch | LATn goes high | a comparator is stuck low or a fault is there: do not start |
+| 1. ENABLE low, wait 2 ms until U2 sleeps. Try to release the latch | **it stays tripped** (LATn low): UC4 reads the sleeping amplifiers as a trip | UC4 has no supply, or its outputs are open: do not start |
+| 2. ENABLE high, wait for U2, release the latch | LATn goes high | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
 | 3. PA4 as output, high for 10 us (3.3 V stands for 82 V) | **LATn goes low** | trip 15 is dead: do not start |
-| 4. PA4 back to analog, wait 0.2 ms, lock its setting, release the latch | LATn goes high, voltage reading is normal | do not start |
+| 4. PA4 back to analog, wait 0.2 ms, lock the pins, release the latch. **If a trip was remembered from before the restart, release only on the clear command** | LATn goes high, voltage reading is normal | do not start |
 
-Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Step 1 shows that UC4 works as a whole, step 3 that this one channel does. A failure while running is noticed only at the next start.
+Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Every failed step blocks the drive, and CAN names the step. A failure while running is noticed only at the next test.
+
+- **After a cleared fault without a restart** U2 is woken again, and only steps 1 and 2 are repeated. That is enough: 3 needs PA4 unlocked.
+- **The lock** works once for all of port A and once for port B. Firmware locks the current inputs PA0-PA3, PA4 and PA8-PA10, then PB0, PB5, PB6, ENABLE and PB13-PB15.
+- **What the lock does not stop:** PA4 is also the output of DAC1, which can drive it even while locked as analog. Firmware never uses DAC1 and leaves its clock off. A reset of port A inside U1 removes the lock too. So it takes two mistakes instead of one.
+
+**What the start test does NOT show:**
+
+| Protection | Shown at start | Rests on |
+|---|---|---|
+| Overvoltage, 15 | yes | |
+| Low-side trip, 4 | only that **at least one** of its three channels works: they share one output | bench tests 6 and 9 |
+| **Phase trip, 1, the main overcurrent protection** | **no** | bench tests 4 and 9, and firmware's own trip at about 42 A, which needs firmware |
+| Sum trip, 2, and freeze detector, 3 | no | bench test 9 |
+
+So a phase comparator that dies later stays hidden, also over many starts. **Open, proposal below.**
+
+**Proposal, not drawn:** the filter places ROA-ROC get 1k instead of 0 ohm, and the sum resistors RS2-RS4 move to the amplifier side (OA-OC). Then U1 can push each current input to 3.3 V and to 0 V for a few microseconds before the lock, against at most 1.7 mA from the amplifier, and each of the six phase channels has to trip on its own. No added parts. It delays the trip by about 0.05 us (E). The sum channels stay untested. A pin driven high or low by mistake then trips instead of blinding.
 
 **Rule (coordinator, 2026-12-22): without this start test, no motor runs on this board outside the bench.** As long as firmware does not have it, trips 4 and 15 count as unproven, because a dead one looks exactly like a working one.
 - It counts as built only when test 14 in `../PHASE-SENSING.md` is passed: UC4 made dead on purpose, and the board refuses to start.
@@ -61,6 +78,7 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 - The robot is the only one that triggers the restart. A refused or missed request changes nothing in the drive except the message.
 - "Unproven" stays until a test is passed. Nobody can click it away.
 - If the test then fails, the drive stays off and names the step that failed. That is why the robot must already be sitting.
+- "Passed" means only what the table above lists. "Trips unproven" therefore never covers the phase trip as long as the proposal is not built.
 - The time counts from the last passed test. A restart for another reason runs the test too and starts the count again.
 - 24 h is accepted, 48 h and the wording of the messages are to be settled with firmware and the robot's side.
 
