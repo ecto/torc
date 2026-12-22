@@ -1,6 +1,6 @@
 # torc A2.7b Pre-Fab Electrical, Copper & Thermal Simulation Report
 
-> **Newer design basis (2026-12-22, on paper): 24 A peak / 17 A RMS, 12S, at least 240 uH per phase.** The 40 A RMS / 60 A peak figures below are superseded. See "Current design basis" in `fab/jlc/README.md`.
+> **Newer design basis (2026-12-22, on paper): target 24 A peak / 17 A RMS, 12S, at least 240 uH per phase; not confirmed and possibly lower.** The 40 A RMS / 60 A peak figures below are superseded. See "Current design basis" in `fab/jlc/README.md`.
 
 **Board under test:** `hardware/A27/torc-a27.vcad` (`torc-a27b` patched build: 103 footprints, 76 routed electrical nets / 105 KiCad netlist nodes, 2,061 traces, 450 vias, 2 filled copper zones `In1.Cu` `GND` + `In2.Cu` `VM`, 4-layer 60 mm disc, 2 oz outer / 1 oz inner).  
 **Simulator:** Native Rust `vcad-ecad-sim` (SPICE2 Trapezoidal MNA, microstrip/differential-pair impedance, via thermal resistance, STM32G4 pinmux + widest-path copper bottleneck audit) — source in `hardware/source/torc_a27_sim.rs`.  
