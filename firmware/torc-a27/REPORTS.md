@@ -81,6 +81,8 @@ keep the electronics alive, so no reset flag tells. The drive compares the suppl
 | closed | the two are within 2 V |
 | not known | everything else: motor turning, VM more than 2 V above the supply, a reading that cannot be true, or no answer yet |
 
+- **Every restart begins at "not known",** also a watchdog restart, where the memory keeps
+  its contents. Only the reset flags and the restart counter carry over, never this answer.
 - After a restart it needs the motor standing still and readings that agree for at least 0.2 s,
   at the end of the listening time. Before that it is "not known".
 - **"Closed" is always said outright.** A missing report or 0 never means closed.
