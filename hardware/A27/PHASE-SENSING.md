@@ -1,14 +1,15 @@
 # Phase-wire current sensing: comparison on paper (2026-12-22)
 
-**Not decided, nothing in the schematic, nothing measured.** Waiting for the simulation. Marks as in `DESIGN-BASIS.md`: **S** simulated, **C** calculated, **E** estimate.
+**Not decided, nothing in the schematic, nothing measured.** Simulated on 2026-12-22, see section 4. Marks as in `DESIGN-BASIS.md`: **S** simulated, **C** calculated, **E** estimate.
 
 **Limit of today's board: a motor needs at least 240 uH per phase, measured at the trip current and hot, not the small-signal value on a data sheet.**
 
 ## Result
 
-- Phase-wire sensing fixes the cause for low-inductance motors: the turn-off current stays near 37-43 A at any inductance from 50 uH up (C). Today it is 51.6 A at 240 uH and rises steeply below that.
+- Phase-wire sensing fixes the cause for low-inductance motors: at most 45 A at turn-off down to about 50 uH at the trip current (S). Today's board reaches 88 A there.
+- **48 kHz PWM with low-side shunts does not help (S).** The earlier hand estimate here was wrong: it left out that the shunts then have less time to be read.
 - It does not make hard shorts survivable, and it is blind to shorts on the board before the sensor. The low-side shunts therefore stay.
-- Cost about +$15 a board, about +2.7 W at 30 A, three amplifiers and three more shunts.
+- Cost about +$15 a board, about +2.7 W at 30 A, three amplifiers and three more shunts. Eight fewer bus capacitors would save about $4.40 of that (C), if the ripple allows it.
 - Weak points: thin amplifier stock (69), and TI gives **no maximum** for how the amplifier behaves during a switching edge. That needs a bench test before it can count as protection.
 
 ## Proposed circuit
@@ -20,7 +21,7 @@
 | Comparators | windows on three phases and the sum | windows on the phase sensors, the sum near zero, one-sided on the low-side shunts; about one more TLV9024 |
 | ADC pins | U2 amplifiers | same three pins, fed by the new amplifiers |
 | Freeze detector | needed | probably not: a frozen phase stays visible (to be simulated) |
-| Bus capacitors | 26 | 22 look possible (50 A limit at 59.3 V), only after simulation |
+| Bus capacitors | 26 | 18 pass the turn-off slope with 23-27 % left (S); **ripple at 30 A not checked** |
 
 ## 1. What it does not see, and what catches it
 
@@ -123,9 +124,41 @@ INA241 data sheet:
 | 70 uH | 49 uH | 86.3 A | 66.7 A | **41.4 A** | 3.4 / 1.7 A |
 | 50 uH | 35 uH | 103.7 A | 76.3 A | **43.3 A** | 4.7 / 2.4 A |
 
-- Columns "today" and "48 kHz" scale the simulated 8.9 A at 240 uH. 48 kHz uses 4.9 A (24 us blind instead of 45, firmware's estimate).
-- Limit at 59.3 V: 59 A with 26 capacitors, 50 A with 22.
+- Column "today" scales the simulated 8.9 A at 240 uH. **Ignore the 48 kHz column: the simulation below contradicts it.** It assumed 24 us blind instead of 45.
+- Hand limit at 59.3 V: 59 A with 26 capacitors.
 - A sensor that fails unnoticed brings the "today" column back, or worse with 1 mOhm low-side shunts (backup trip about 50 A).
+
+### Simulated (S), a second model that is independent of the one behind `DESIGN-BASIS.md`
+
+Highest phase trip 38.5 A, sum 42.7 A, 4 us to bridge off, 2.6 us for the shunts to settle, worst of three searches. **Bold** is over 59 A.
+
+| L per phase at the trip current | Bus | Shunts, 24 kHz | Shunts, 48 kHz | Phase sensing, 24 kHz |
+|---|---|---|---|---|
+| 240 uH | 50.4 V | 51.1 A | 53.2 A | 39.6 A |
+| 160 uH | 50.4 V | 54.8 A | 54.0 A | 40.2 A |
+| 168 uH (240 less 30 %) | 59.3 V | 55.9 A | 57.3 A | 40.3 A |
+| 112 uH (160 less 30 %) | 59.3 V | **63.8 A** | **68.8 A** | 41.3 A |
+| about 50 uH | 59.3 V | **88.2 A** | **88.7 A** | 45.0 A |
+
+- 240 uH gives 51.1 A here and 51.6 A in the other model.
+- The 48 kHz values are "at least": the searches differ by up to 13 A.
+- **The phase-sensing column assumes an amplifier that edges do not disturb.** That is the part to prove. The 4 us covers the 3.4 us chain above.
+- A motor with 240 uH small-signal that loses 30 % still stays under 59 A today, by 3 A. The stated limit is not relaxed on that basis.
+- **Turn-off limit:** this model allows about 70 A with 26 capacitors, but at 92-96 V on the bus. **59 A stays the working limit** until the slope is measured.
+
+**Capacitors with phase sensing,** about 50 uH at the trip current, 59.3 V:
+
+| Capacitors | Slope, limit 2 V/us |
+|---|---|
+| 12 | **2.08** |
+| 14 | 1.87 |
+| 16 | 1.69 |
+| **18** | **1.54** |
+
+- Peak 83-86 V. This is the turn-off slope only.
+- **Not checked: ripple at 30 A.** Going from 26 to 18 raises the bus ripple by about 45 % (C), and the bridge draws its pulses from the same capacitors.
+
+**Ripple peak at 24 kHz:** 0.7 A at 240 uH, 1.0 A at 160 uH (50.4 V), 1.2 A and 1.8 A with 30 % less inductance at 59.3 V. **About 50 uH at 59.3 V: 4.1 A.** At 30 A that is 34.1 A, above the lowest trip of 34 A, so it trips falsely even before any overshoot. 48 kHz halves the ripple.
 
 ## 5. The three ways side by side
 
@@ -133,20 +166,20 @@ Example: 100 uH small signal, 70 uH at the trip current.
 
 | | Phase sensing | 48 kHz PWM | Choke in each phase |
 |---|---|---|---|
-| Current at turn-off, worst (C) | **39.9 A** | 59.5 A, over the 59 A limit | 51.6 A if it brings the total to 240 uH |
-| Smallest L at trip current, 26 capacitors | below 35 uH | about 72 uH, no margin | 131 uH in total, no margin |
+| Current at turn-off, worst | **about 42 A** (S/C) | **above 69 A** (S: 68.8 A already at 112 uH) | 51.6 A if it brings the total to 240 uH (C) |
+| Smallest L at trip current, 26 capacitors | about 50 uH simulated | between 112 and 168 uH, no better than today (S) | 131 uH in total, no margin |
 | Added heat at 30 A | about 2.7 W | about 4-7 W switching (E) | about 4-10 W (E) |
 | Added parts at LCSC prices | about $15 | $0 | about $15-30 (E), no part found |
 | Board space | about 120 mm2 (E) | none | does not fit: at least 170 uH each that holds 52 A, 0.23 J per choke |
 | Firmware | small, plus bench work | loop stays at 24 kHz, sample every second period; a 48 kHz loop does not fit | new motor values only |
 | Other effects | all duties measurable, freeze visible | highest duty drops, dead time doubles, ripple halves | a choke that saturates gives the fast rise back |
-| Shorts in the motor wires | seen within 3.4 us | hidden up to 24 us | hidden up to 45 us |
+| Shorts in the motor wires | seen within 3.4 us | hidden up to 24 us or more | hidden up to 45 us |
 
-**Recommendation:** phase sensing if the motor is below 240 uH at the trip current. If the motor is above that, leave the board as it is. A choke is out. 48 kHz alone does not reach low enough, but can be added to phase sensing later if ripple is the problem.
+**Recommendation:** phase sensing if the motor is below 240 uH at the trip current. If the motor is above that, leave the board as it is. A choke is out. 48 kHz alone is out too. Together with phase sensing it halves the ripple, which is its only use here.
 
 ## Before it could go into the schematic
 
-1. Simulation of the table in section 4, including saturation, the freeze case and 22 capacitors.
+1. Simulation of what is still open: bus ripple at 30 A with 18 capacitors, and the freeze case without a freeze detector.
 2. A bench test of INA241B1 and INA296A3 on a switching leg: disturbance, hold time and false trips at 88 V edges.
 3. An amplifier source for more than 23 boards.
 4. A placement check on the 78 mm board. About 120 mm2 is estimated, not placed; the phase shunts sit in the 30 A path to the motor pads.
