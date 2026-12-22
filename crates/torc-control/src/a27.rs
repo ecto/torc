@@ -41,6 +41,12 @@ pub const BUS_DIVIDER: f32 = 25.0;
 /// Bus voltage per ADC count [V].
 pub const BUS_VOLTS_PER_COUNT: f32 = V_REF * BUS_DIVIDER / ADC_COUNTS;
 
+/// Worst error of a bus reading near 55 V [V]: dividers 0.58 %, the 3.3 V
+/// regulator 1.5 % (TLV757P) and an assumed 0.65 % for the ADC.
+pub const BUS_ERROR: f32 = 1.5;
+/// The bus clamp may start to conduct here at 25 °C [V]. PROPOSED for A27c.
+pub const BUS_CLAMP: f32 = 60.0;
+
 /// NTC pull-up R9 [ohm]. NET: R9 to V3, R10 (NTC) to ground.
 pub const NTC_PULLUP: f32 = 10_000.0;
 /// NTC R10 at 25 °C [ohm]. BOM: Murata NCP18XH103F03RB.
