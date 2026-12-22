@@ -1,6 +1,6 @@
 # A27 design basis (2026-12-22): IN PROGRESS, DO NOT ORDER
 
-Work resumed on 2026-12-22: Cam wants the board finished. The stated need is 30 A peak, so **option 4** below is the working target. Cam has not picked an option by name. Routing starts once the blocking open items are closed and the outline is agreed. Ordering needs separate approval.
+Work resumed on 2026-12-22: Cam wants the board finished. The stated need is 30 A peak, so **option 4** below is the working target. Cam has not picked an option by name. **Shape: round board in a rear bay, limits to be agreed with the motor side.** It replaces the 60 x 63 mm outline below. Routing starts once the blocking open items are closed and the outline is agreed. Ordering needs separate approval.
 
 **Nothing here has been measured.** Each figure is marked:
 - **S** = simulated (circuit simulation of the board, or a separate current-growth simulation)
@@ -30,18 +30,34 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 - **Interface question for the motor side: option 4 does not fit the 60 mm round outline.** The board grows at the motor-lead edge.
 - Lower figures in options 1 and 2 allow for 17 A still arriving from the supply at turn-off. They used a hand limit of about 30 A; simulation later gave 32 A, so they are slightly low.
 
+- **Option 4 has changed since this table:** 26 capacitors instead of 19 and 3 mOhm shunts, see the trip section below. The table keeps the older figures.
+
 ## Circuit for option 4
 
-- **Bus (VM):** nineteen 10 uF 100 V X7S 1210 (Samsung CL32Y106KCV6PNE, C22380050) and one 5.0SMDJ54A clamp. At 45 A turn-off, 14 capacitors, hot, highest-voltage part (S): 88 V on VM, 3.65 kW. About 4.5 kW is available hot (E, from typical curves).
+- **Bus (VM):** twenty-six (was nineteen) 10 uF 100 V X7S 1210 (Samsung CL32Y106KCV6PNE, C22380050) and one 5.0SMDJ54A clamp. At 45 A turn-off, 14 capacitors, hot, highest-voltage part (S): 88 V on VM, 3.65 kW. About 4.5 kW is available hot (E, from typical curves).
 - **U2 VM and U6:** on a 60 V follower rail, because their limits are 80 and 70 V.
 - **Input:** TPS48111 (C17558994), 1 mOhm shunt, ISCP 2.1k (35-45 A), IWRN 53.6k and RSET 100 ohm (about 22 A), TMR 330 nF with 100k (about 5 ms, latches off).
 - **Input gate:** PD straight to PGATE, PU through 150k, BST 220 nF, R18 47k, C35 100 nF to GND, 15 V Zener from PGATE to PSRC.
 - **Input clamps:** 5.0SMDJ58A and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
 - **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below.
-- **Hardware cut-off:** two TLV9024 quad comparators as window comparators on the three current amplifiers and on their sum, a latch, and a buffer that forces all six gate inputs low. Amplifier gain 20. About 2-4 us from a visible crossing to bridge off (E).
-- **Trip:** firmware needs at least 34 A for 30 A peak (assumes 2 A of switching noise, not measured). Worst turn-off current is then about 44 A, against a limit of about 45 A with 19 capacitors (C). **Almost no margin.** Two proposals, neither confirmed:
-  - **Gain 10 with the 2 mOhm shunts already in the BOM:** linear to about 70 A instead of 35 A, so the trip no longer sits at the edge of the range (C). Firmware has to accept the coarser reading.
-  - **22 capacitors instead of 19:** the limit scales to about 52 A (C), about 7 A above the worst turn-off current. About $1.65 more per board. Not in the fit check.
+- **Hardware cut-off:** two TLV9024 quad comparators as window comparators on the three current amplifiers and on their sum, a latch, and a buffer that forces all six gate inputs low. Amplifier gain 10. About 2-4 us from a visible crossing to bridge off (E).
+- **Trip, corrected 2026-12-22.** 34 A is the lowest value the hardware may ever trip at, not the nominal. The amplifier input offset is +/-3 mV and the comparators do not get firmware's zero calibration. On the summed currents three offsets add up. Gain 10, all errors at worst (C); turn-off current with PWM running, 240 uH, 4 us to bridge off (S, two seeds, half step agrees within 0.2 A):
+
+  | Shunt | Phase trip, nominal | Phase trip, highest real | Sum trip, nominal | Sum trip, highest real | Worst turn-off | Shunt heat, all three |
+  |---|---|---|---|---|---|---|
+  | 2 mOhm | 36.2 A | 40.0 A | 39.2 A | 46.1 A | **54.9 A** | 1.4 W |
+  | **3 mOhm (proposed)** | 35.5 A | 38.5 A | 37.5 A | 42.7 A | **51.6 A** | 2.0 W |
+
+  Turn-off limit, scaled from about 45 A with 19 capacitors, 35 % capacitor loss included (C). The second column adds the lower capacitance at 59.3 V, the highest fault level:
+
+  | Capacitors | From 57.5 V | From 59.3 V |
+  |---|---|---|
+  | 19 | 45 A | 43 A |
+  | 22 | 52 A | 50 A |
+  | 24 | 57 A | 54 A |
+  | **26 (proposed)** | 62 A | **59 A** |
+
+  **22 capacitors do not hold.** 26 with 3 mOhm leaves about 7 A. Four more cost about $2.20 per board (C). The amplifiers stay linear to about 47 A. Earlier figures (44-45 A at turn-off) used too small an offset.
 - **No brake on the board.** R30A-C, Q9, U9, C49, R31, R32 and R40 go.
 - **J4 and J5:** corrected lands and CAN order as in `fab/jlc/README.md`.
 
@@ -113,7 +129,7 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 
 ## Open items
 
-1. **Freeze detector (part of option 4):** force the bridge off when any low side has not switched on for about 50 us. Not designed or simulated. Without it, the cut-off does not cover a firmware hang.
+1. **Freeze detector (part of the 30 A design):** watches for a high side that stays on too long, one timer per leg on the high-side input before the buffer. Not for a missing low side: low sides are off in valid states, and at full modulation one may not turn on at all. Longest normal on-time is 40.6 us, so the shortest trip must stay above 43 us, and the timer must reset within the 1.04 us low window. Draft: RC of 47.5 us, threshold 0.67 of the 3.3 V rail, reset through a diode and 100 ohm: 44.5-55.8 us (C, +/-6 % RC, incomplete reset included). Turn-off after a freeze that starts at up to 32 A: 43-45 A (S, 52 and 60 us). A freeze during an overcurrent is not covered.
 2. **Overvoltage detector hysteresis:** it reconnects about 170 us after a trip with VM still about 6 V higher (S). No values chosen.
 3. **Short on VM at plug-in (blocker):** Q7 goes about 50 times over its safe area (S). Proposal: 2.2k from VBUS48 to VM, and INP released only once VM is above about 3 V. About 110 ms to charge, 1.2 W into a permanent short (C, scaled from a 10k run), so the resistor needs a larger package. The release circuit is not designed, and a short that appears only at a higher voltage is missed.
 4. **Supply current added at turn-off: simulated (S).** Highest phase current that stays under 2 V/us at 50.4 V, capacitors 35 % low, 1 uH and 40 mOhm of lead:
@@ -128,15 +144,29 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
    - With 14 capacitors, motoring at 17 A is slightly tighter than braking (32 A against 34 A). With 19, braking stays the tighter case, so option 4's limit of about 45 A does not change.
    - Bench check: scope VM to ground while disabling the bridge at a known supply and phase current, starting low. The slope in the first microsecond gives the real capacitance.
 5. **Bus reading within +/-1.5 %:** needs VREFINT correction plus one calibration point per board: 1.4 % with all errors added (C, firmware). VREFINT alone gives 2.4 % added up, so **the +/-2 % ranges above are not guaranteed without calibration either.** Ripple is estimated at 4-8 V peak to peak (E); averaging over a period is possible and adds about 21 us plus the wait for the next tick.
-6. **Board growth** and routing with full power copper; `POWER-COPPER.md` gate.
+6. **Outline and height:** round, in a rear bay. All parts with 26 capacitors fill a 78 mm round board as densely as today's 60 mm board (C, from land areas, no placement done). Routing with full power copper; `POWER-COPPER.md` gate.
 7. **Reversed supply:** TVS survival against the fuse is likely but not proven. Not simulated.
 8. **Resistive faults below about 20 A**, see hard shorts.
-9. **30 A continuous heating** and the RMS rating at the new size: not checked.
+9. **Heat (C, not simulated, 12-18 K/W from one FET to the housing assumed, 24 kHz, highest on-resistance):**
+
+   | Housing | Running, 30 A peak: FET | Running, FET at most 110 C | Standing still, one phase at 30 A: FET | Standing still, FET at most 110 C |
+   |---|---|---|---|---|
+   | 70 C | 96-110 C | 30-38.5 A peak | 119-150 C | 20.5-26.5 A |
+   | 85 C | 112-126 C | 22-28.5 A peak | 136-168 C | 15-19.5 A |
+   About 19 W of loss at 30 A peak (E). At an 85 C housing U1 (STM32G431CBU6) and J6 are at their 85 C limit; U1 needs a higher temperature grade.
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
 11. **Motor inductance** must be measured before any motor runs at full rating.
 12. **D6:** three parts lists name three different LEDs: `torc-a27-bom-lcsc.csv` XL-1515RGBC-WS2812B (C48586673), `fab/jlc/torc-a27-jlc-bom.csv` SK6805-EC15 (C2890035), `fab/torc-a27-bom-circuithub.csv` IN-PI15TAT5R5G5B. The first is the newest choice, because the SK6805 needs 0.78 x VDD at its data input, more than U1 can guarantee. The footprint is drawn for the SK6805, and the pinouts differ. Settle the part, then its footprint and rotation, and make all lists agree.
-13. **Cut-off time:** see "Firmware answers". The hardware cut-off's growth simulation assumed a shunt is readable 1.6 us after its low side is commanded on. Rerun at 1.6, 2.1 and 2.6 us for a 34 A trip (S, 2 and 4 us cut-off delay, two seeds, one case at half step): 44.1-44.7 A at turn-off. **Settling time changes it by 0.2 A at most.** Same simulation as before, so still not an independent check.
+13. **Cut-off time:** settling from 1.6 to 2.6 us changes the turn-off current by 0.2 A at most (S). An independent simulation is requested.
 14. **Polarity section of the README:** independent check requested, no answer yet.
+
+15. **What firmware needs from the board:**
+    - Latch pulls nFAULT low (open drain), state on PC13. ENABLE low clears it, but only once the trip condition is gone.
+    - Gate buffer: outputs low at power-up and while U1 is in reset. Maximum delay and skew to be stated; both eat into the 0.5 us dead time.
+    - No filter between amplifiers and U1, or at most about 0.1 us.
+    - A VM test pad for one calibration reading per board with a 0.1 % meter.
+    - D6: one part with matching footprint and rotation.
+    - Continuous current rating, then the final netlist commit.
 
 ## Firmware answers (2026-12-22, draft PR #10, `firmware/torc-a27/NOTES.md`)
 
