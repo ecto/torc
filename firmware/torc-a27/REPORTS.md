@@ -41,7 +41,8 @@ every change. The ids are free next to those in [PROTOCOL.md](../../PROTOCOL.md)
 
 **0x700 + node: which motor this is.** The serial number from the record, 16
 bytes of text. Byte 0 is the part, 0 to 2, then up to 7 bytes of text, the rest 0.
-All three parts go out together.
+All three parts go out together. A drive that starts or restarts sends them at once,
+not at the next full second.
 
 Faults stay in 0x200 and 0x300. They need names in words too.
 
@@ -109,9 +110,12 @@ only the bit in 3 exists, and the bench build still accepts 0x100.
   was swapped. The robot says so and does not move that joint until a person has
   put the new motor in the list. Otherwise it would name the wrong joint.
 - **A silent drive is named too.** It cannot report itself. Nothing for 3 s from a
-  joint in the list counts as unknown, never as fine.
-- **Two serial numbers on one node** mean two drives with one number. Then neither
-  moves.
+  joint in the list counts as unknown, never as fine. The 3 s are for naming a joint
+  and for the check at the start. Losing contact while running is handled at once, by
+  the robot's own rules for a lost motor.
+- **Two serial numbers on one node** mean two drives with one number. While the
+  motors are off, neither is enabled. If it shows up while the robot stands, it sits
+  down slowly and starts nothing new, because letting go could drop it.
 - **The sentence stays until the drive takes the condition back.** Nobody can click
   it away. A log entry alone does not count.
 - The check before a session shows the same sentences.
