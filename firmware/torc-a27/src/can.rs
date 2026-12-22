@@ -4,8 +4,8 @@
 //! | id           | dir | bytes                                                       |
 //! |--------------|-----|-------------------------------------------------------------|
 //! | 0x100 + node | in  | flags (1 enable, 2 clear faults), seq, q current i16 [10 mA] |
-//! | 0x200 + node | out | state + checks, temperature i8 [°C], faults u16, bus u16 [10 mV], q current i16 [10 mA] |
-//! | 0x300 + node | out | speed f32 [rad/s], q reference i16 [10 mA], longest tick u16 [cycles] |
+//! | 0x200 + node | out | state + checks, temperature i8 [°C], faults u16 (the lower 16 bits), bus u16 [10 mV], q current i16 [10 mA] |
+//! | 0x300 + node | out | speed f32 [rad/s], q reference i16 [10 mA], longest tick u8 [16 cycles], faults from bit 16 up u8 |
 //!
 //! Numbers are little-endian. `seq` must change with every command: a host
 //! that repeats itself counts as silent.
@@ -54,7 +54,7 @@ pub fn status(t: &Telemetry) -> [u8; 8] {
     let checks = [c.clock, c.bus, c.temperature, c.encoder, c.driver, c.current_offset];
     let first = checks.iter().enumerate().fold(state, |b, (i, &ok)| b | (ok as u8) << (i + 2));
 
-    let [f0, f1] = t.faults.0.to_le_bytes();
+    let [f0, f1, _, _] = t.faults.0.to_le_bytes();
     let [v0, v1] = ((t.v_bus * 100.0) as u16).to_le_bytes();
     let [i0, i1] = centi(t.foc.i_dq[1]);
     // -128 marks a broken sensor.
@@ -65,8 +65,9 @@ pub fn status(t: &Telemetry) -> [u8; 8] {
 pub fn motion(t: &Telemetry, longest_tick: u32) -> [u8; 8] {
     let [s0, s1, s2, s3] = t.speed.to_le_bytes();
     let [i0, i1] = centi(t.i_q_ref);
-    let [c0, c1] = (longest_tick.min(u16::MAX as u32) as u16).to_le_bytes();
-    [s0, s1, s2, s3, i0, i1, c0, c1]
+    // Rounded up, so that a tick at the limit never reads as below it.
+    let ticks = longest_tick.div_ceil(16).min(u8::MAX as u32) as u8;
+    [s0, s1, s2, s3, i0, i1, ticks, (t.faults.0 >> 16) as u8]
 }
 
 #[cfg(test)]
@@ -110,6 +111,8 @@ mod tests {
         assert_eq!(status(&t), [3 | 1 << 2, 25, watchdog[0], watchdog[1], v0, v1, i0, i1]);
         t.temperature = None;
         assert_eq!(status(&t)[1] as i8, i8::MIN);
-        assert_eq!(motion(&t, 1_000_000)[6..], [0xFF, 0xFF]);
+        assert_eq!(motion(&t, 1_000_000)[6..], [0xFF, 0]);
+        t.faults.insert(torc_control::Fault::WrongAngle);
+        assert_eq!(motion(&t, 3333)[6..], [209, 2]);
     }
 }

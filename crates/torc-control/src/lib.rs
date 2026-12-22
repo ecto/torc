@@ -33,6 +33,7 @@
 #![no_std]
 
 pub mod a27;
+pub mod angle;
 pub mod brake;
 pub mod config;
 pub mod current;

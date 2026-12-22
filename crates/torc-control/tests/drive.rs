@@ -20,6 +20,7 @@ fn config() -> Config {
         encoder_reversed: false,
         current_bandwidth: TAU * 1000.0,
         current_slew: 50_000.0,
+        speed_trip: 450.0,
         limits: Limits::a27_12s(),
     }
 }
@@ -37,6 +38,12 @@ struct Rig {
     encoder: Option<Result<u32, EncoderError>>,
     /// Stop sending new commands.
     host_silent: bool,
+    /// What the encoder reads for a mechanical angle [rad].
+    mount: fn(f32) -> f32,
+    /// Phases V and W swapped between board and motor.
+    swapped: bool,
+    /// Voltage each phase loses to dead time [V].
+    dead_volts: f32,
 }
 
 impl Rig {
@@ -63,6 +70,9 @@ impl Rig {
             out: Outputs { bridge: Bridge::Off, driver_enable: false, clear_break: false, brake: 0.0 },
             encoder: None,
             host_silent: false,
+            mount: |angle| angle,
+            swapped: false,
+            dead_volts: 0.0,
         }
     }
 
@@ -75,6 +85,19 @@ impl Rig {
         let mut rig = Self::new();
         rig.run(0.3);
         rig.rest(6.0);
+        assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
+        rig
+    }
+
+    /// Up to Ready with the motor already turning, held at that speed by a load.
+    fn spinning(config: Config, omega: f32) -> Self {
+        let mut rig = Self::with(config, ResetCause::Normal);
+        rig.motor.inertia = 1.0;
+        rig.motor.friction = 0.0;
+        rig.motor.omega = omega;
+        rig.run(0.3);
+        // Skip the re-arm wait without losing the encoder: tell it the truth.
+        rig.run(5.0);
         assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
         rig
     }
@@ -112,7 +135,13 @@ impl Rig {
         for _ in 0..STEPS {
             let mut bridge_load = 0.0;
             match self.out.bridge {
-                Bridge::On { duty, .. } => {
+                Bridge::On { mut duty, .. } => {
+                    if self.swapped {
+                        duty.swap(1, 2);
+                    }
+                    for (d, i) in duty.iter_mut().zip(self.motor.i_abc) {
+                        *d -= (i / 0.2).clamp(-1.0, 1.0) * self.dead_volts / self.v_bus;
+                    }
                     self.motor.step(duty, self.v_bus, dt);
                     bridge_load = (0..3).map(|k| duty[k] * self.motor.i_abc[k]).sum();
                 }
@@ -132,8 +161,11 @@ impl Rig {
     fn tick(&mut self) {
         self.half_period();
         self.raw.phase = self.motor.i_abc.map(a27::counts::current);
+        if self.swapped {
+            self.raw.phase.swap(1, 2);
+        }
         self.raw.bus = a27::counts::bus_voltage(self.v_bus);
-        let turns = (self.motor.theta_mech / TAU).rem_euclid(1.0);
+        let turns = ((self.mount)(self.motor.theta_mech) / TAU).rem_euclid(1.0);
         let angle = (turns * (1u32 << 21) as f32) as u32 & 0x1F_FFFF;
         self.raw.encoder = self.encoder.unwrap_or(Ok(angle));
         // The board configures the driver one period after enabling it.
@@ -627,7 +659,7 @@ fn watchdog_reset_needs_a_clear() {
 #[test]
 fn unsafe_configurations_are_rejected() {
     type Spoil = fn(&mut Config);
-    let cases: [(Spoil, ConfigError); 9] = [
+    let cases: [(Spoil, ConfigError); 11] = [
         (|c| c.motor.pole_pairs = 0, ConfigError::Motor),
         (|c| c.motor.phase_resistance = f32::NAN, ConfigError::Motor),
         (|c| c.current_bandwidth = 1e6, ConfigError::Loop),
@@ -637,6 +669,8 @@ fn unsafe_configurations_are_rejected() {
         (|c| c.limits.bus_over = f32::NAN, ConfigError::Bus),
         (|c| c.limits.regen_taper = (52.0, 57.0), ConfigError::Bus),
         (|c| c.limits.temperature = (100.0, 85.0), ConfigError::Temperature),
+        (|c| c.speed_trip = f32::NAN, ConfigError::Speed),
+        (|c| c.speed_trip = 470.0, ConfigError::Speed),
     ];
     for (n, (spoil, want)) in cases.into_iter().enumerate() {
         let mut cfg = config();
@@ -792,4 +826,233 @@ fn self_check_passes_while_the_motor_coasts_fast() {
         assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
         assert!((rig.drive.telemetry().speed - omega).abs() < 5.0);
     }
+}
+
+// --- A motor that does not turn the way it is driven ---
+
+/// Run at `i_q` until the bridge goes off or `seconds` pass. Returns the time and
+/// the highest speed.
+fn run_away(mut rig: Rig, i_q: f32, seconds: f32) -> (Rig, f32, f32) {
+    rig.raw.command.enable = true;
+    rig.raw.command.i_q = i_q;
+    let mut fastest = 0.0f32;
+    let mut ran = false;
+    for n in 0..(seconds * a27::PWM_HZ) as usize {
+        rig.tick();
+        fastest = fastest.max(rig.motor.omega.abs());
+        ran |= rig.bridge_on();
+        if ran && !rig.bridge_on() {
+            return (rig, n as f32 * a27::DT, fastest);
+        }
+    }
+    (rig, seconds, fastest)
+}
+
+/// Ready, with the encoder mounted wrongly.
+fn mounted(mount: fn(f32) -> f32, swapped: bool, theta: f32) -> Rig {
+    let mut rig = Rig::new();
+    rig.mount = mount;
+    rig.swapped = swapped;
+    rig.motor.theta_mech = theta;
+    rig.run(0.3);
+    rig.rest(6.0);
+    assert_eq!(rig.drive.state(), State::Ready, "a wrong angle is invisible at standstill");
+    rig
+}
+
+const HALF_TURN: fn(f32) -> f32 = |a| a + TAU / 14.0;
+const REVERSED: fn(f32) -> f32 = |a| -a;
+const RIGHT: fn(f32) -> f32 = |a| a;
+
+/// Half a turn off, the motor speeds up the wrong way.
+#[test]
+fn offset_half_a_turn_off_is_caught_before_overspeed() {
+    for (i_q, seconds) in [(5.0, 0.2), (-20.0, 0.1), (60.0, 0.1)] {
+        for theta in [0.01, 0.4] {
+            let (rig, time, fastest) = run_away(mounted(HALF_TURN, false, theta), i_q, seconds);
+            println!("half a turn off, {i_q} A: off after {:.1} ms at {fastest:.0} rad/s", time * 1e3);
+            assert!(!rig.bridge_on());
+            assert!(rig.drive.faults().contains(Fault::WrongAngle), "{:?}", rig.drive.faults());
+            assert!(fastest < 0.2 * config().speed_trip, "{fastest} rad/s");
+        }
+    }
+}
+
+/// Too slow to induce enough voltage: friction holds this motor at 10 rad/s the
+/// wrong way, and nothing notices.
+#[test]
+fn offset_half_a_turn_off_is_not_seen_at_a_crawl() {
+    let (rig, _, fastest) = run_away(mounted(HALF_TURN, false, 0.01), 1.0, 0.5);
+    println!("half a turn off, 1 A: bridge still on, {fastest:.0} rad/s");
+    assert!(rig.bridge_on() && fastest < 15.0);
+}
+
+/// With the direction wrong the torque changes sign as the rotor turns, so it
+/// swings about one spot instead of running away. That looks like a joint that is
+/// held still, and the bridge stays on.
+fn locks_without_running_away(mount: fn(f32) -> f32, swapped: bool) {
+    for i_q in [5.0, -20.0, 60.0] {
+        for theta in [0.01, 0.31, 0.61] {
+            let (_, _, fastest) = run_away(mounted(mount, swapped, theta), i_q, 0.15);
+            println!("{i_q} A from {theta}: at most {fastest:.0} rad/s");
+            assert!(fastest < 0.1 * config().speed_trip, "{fastest} rad/s");
+        }
+    }
+}
+
+#[test]
+fn reversed_encoder_locks_without_running_away() {
+    locks_without_running_away(REVERSED, false);
+}
+
+#[test]
+fn swapped_phases_lock_without_running_away() {
+    locks_without_running_away(RIGHT, true);
+}
+
+/// Once something turns the motor, a wrong direction shows.
+#[test]
+fn wrong_direction_is_caught_when_a_load_turns_the_motor() {
+    for (mount, swapped) in [(REVERSED, false), (RIGHT, true)] {
+        for (omega, i_q) in [(30.0, 2.0), (-30.0, 2.0), (200.0, 10.0), (-200.0, -10.0)] {
+            let mut rig = mounted(mount, swapped, 0.01);
+            rig.motor.inertia = 1.0; // the load decides the speed
+            rig.motor.omega = omega;
+            let (rig, time, _) = run_away(rig, i_q, 0.1);
+            println!("wrong direction, {omega} rad/s, {i_q} A: off after {:.1} ms", time * 1e3);
+            assert!(!rig.bridge_on(), "{omega} rad/s, {i_q} A");
+            assert_ne!(rig.drive.faults(), Faults::NONE);
+        }
+    }
+}
+
+/// A limit this motor can pass by itself at 48 V.
+fn slow_config() -> Config {
+    Config { speed_trip: 200.0, ..config() }
+}
+
+/// Encoder reversed and phases swapped is a motor that works, only its forwards
+/// is the other way. The drive cannot know that, but it still limits the speed.
+#[test]
+fn two_errors_that_cancel_end_in_overspeed() {
+    let mut rig = Rig::with(slow_config(), ResetCause::Normal);
+    rig.mount = REVERSED;
+    rig.swapped = true;
+    rig.run(0.3);
+    rig.rest(6.0);
+    let (rig, time, fastest) = run_away(rig, 40.0, 0.4);
+    println!("both, 40 A: off after {:.1} ms at {fastest:.0} rad/s", time * 1e3);
+    assert!(rig.drive.faults().contains(Fault::OverSpeed), "{:?}", rig.drive.telemetry());
+    assert!(fastest < 1.03 * slow_config().speed_trip);
+}
+
+#[test]
+fn overspeed_latches_both_ways() {
+    for i_q in [40.0, -40.0] {
+        let mut rig = Rig::with(slow_config(), ResetCause::Normal);
+        rig.run(0.3);
+        rig.rest(6.0);
+        let (mut rig, _, fastest) = run_away(rig, i_q, 0.4);
+        println!("overspeed at {i_q} A: {fastest:.0} rad/s");
+        assert!(rig.drive.faults().contains(Fault::OverSpeed), "{:?}", rig.drive.telemetry());
+        assert!(fastest < 1.03 * slow_config().speed_trip);
+        rig.assert_latched(Fault::OverSpeed, |r| r.raw.command.i_q = 0.0);
+    }
+}
+
+#[test]
+fn never_arms_above_the_speed_limit() {
+    let mut rig = Rig::spinning(config(), 500.0);
+    rig.raw.command.enable = true;
+    rig.run(0.02);
+    assert!(!rig.bridge_on());
+    assert_eq!(rig.drive.state(), State::Ready);
+}
+
+/// The encoder keeps sending its last angle, with a good checksum.
+#[test]
+fn frozen_encoder_is_caught_while_turning() {
+    for (omega, i_q) in [(30.0, 2.0), (-30.0, 10.0), (150.0, 5.0), (400.0, -10.0)] {
+        let mut rig = Rig::spinning(config(), omega);
+        rig.start(i_q);
+        rig.encoder = Some(rig.raw.encoder);
+        let start = rig.motor.omega.abs();
+        let ticks = rig.ticks_to_off(480);
+        let gained = rig.motor.omega.abs() - start;
+        println!("frozen at {omega} rad/s, {i_q} A: off after {:.1} ms, {gained:+.1} rad/s, {:?}", ticks as f32 * a27::DT * 1e3, rig.drive.faults());
+        assert!(gained < 5.0);
+    }
+}
+
+/// A frozen encoder on a motor at rest gives a field that stands still.
+#[test]
+fn encoder_frozen_from_the_start_does_not_run_away() {
+    for theta in [0.01, 0.31, 0.61] {
+        let mut rig = mounted(RIGHT, false, theta);
+        rig.encoder = Some(rig.raw.encoder);
+        let (_, _, fastest) = run_away(rig, 20.0, 0.15);
+        assert!(fastest < 0.1 * config().speed_trip, "{fastest} rad/s");
+    }
+}
+
+/// The magnet slips and stays there. Below 90° electrical the torque only gets
+/// weaker, so a small slip may take more speed to be seen.
+#[test]
+fn jumping_encoder_is_caught_while_turning() {
+    type Jump = (f32, fn(f32) -> f32, &'static [f32]);
+    let jumps: [Jump; 4] = [
+        (43.0, |a| a + 0.75 / 7.0, &[200.0, -200.0]),
+        (60.0, |a| a + 1.05 / 7.0, &[200.0, -200.0]),
+        (-90.0, |a| a - TAU / 28.0, &[60.0, -200.0]),
+        (180.0, HALF_TURN, &[60.0, -200.0]),
+    ];
+    for (degrees, mount, speeds) in jumps {
+        for &omega in speeds {
+            let mut rig = Rig::spinning(config(), omega);
+            rig.start(10.0);
+            rig.mount = mount;
+            let ticks = rig.ticks_to_off(480);
+            let faults = rig.drive.faults();
+            println!("jump of {degrees}° at {omega} rad/s: off after {:.2} ms, {faults:?}", ticks as f32 * a27::DT * 1e3);
+            assert!(faults.contains(Fault::WrongAngle) || faults.contains(Fault::EncoderLost), "{faults:?}");
+        }
+    }
+}
+
+/// A healthy motor whose real values are far from the configured ones, with dead
+/// time, hard current steps and both directions, must not be called wrong.
+fn healthy_motor_is_left_alone(resistance: f32, inductance: f32, flux: f32, fast: f32) {
+    for omega in [-fast, -60.0, 0.0, 60.0, fast] {
+        let mut rig = Rig::spinning(config(), omega);
+        rig.motor.params.phase_resistance *= resistance;
+        rig.motor.params.phase_inductance *= inductance;
+        rig.motor.params.flux_linkage *= flux;
+        rig.dead_volts = 0.6;
+        rig.start(0.0);
+        for i_q in [50.0, -50.0, 5.0, -5.0, 50.0, 0.0] {
+            rig.raw.command.i_q = i_q;
+            rig.run(0.01);
+            assert!(
+                rig.bridge_on(),
+                "{omega} rad/s, {i_q} A, R {resistance} L {inductance} flux {flux}: {:x}",
+                rig.drive.faults().0
+            );
+        }
+    }
+}
+
+#[test]
+fn a_hot_motor_is_left_alone() {
+    healthy_motor_is_left_alone(1.4, 1.0, 0.8, 380.0);
+}
+
+/// Slower, because its voltage would exceed the bus.
+#[test]
+fn a_cold_strong_motor_is_left_alone() {
+    healthy_motor_is_left_alone(0.8, 1.3, 1.25, 250.0);
+}
+
+#[test]
+fn a_saturated_motor_is_left_alone() {
+    healthy_motor_is_left_alone(1.0, 0.7, 1.0, 380.0);
 }

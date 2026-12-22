@@ -46,6 +46,10 @@ or arms again. The third fault that stops a running bridge, each within 60 s of
 the one before, locks it until power-off, across resets. Resets do forget the
 first two. These numbers are provisional.
 
+A wrong encoder offset or direction, swapped phases and a stuck encoder are found
+by comparing the motor's voltage with the measured angle and speed. That needs a
+turning motor. What it cannot see: [NOTES.md](NOTES.md).
+
 The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.
@@ -72,7 +76,7 @@ peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
   With any other setting the firmware refuses to run and blinks fast.
 - Bench checks: brake FET (Q9) drain voltage with the brake on, encoder CRC start value, sample point and amplifier settling,
   comparator noise with no filter, interrupt length (sent in the 0x300 CAN
-  message), watchdog time, driver SPI rise time.
+  message, in steps of 16 cycles), watchdog time, driver SPI rise time.
 - The pin table (`src/pins.rs`) is provisional until A27c is published. Its
   check against the board file is ignored until then.
 - The CAN messages (`src/can.rs`) are a proposal.
