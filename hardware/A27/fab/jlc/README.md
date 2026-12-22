@@ -2,61 +2,72 @@
 
 Files (all from the `f46e6cc` fab package, 0-violation DRC):
 
-- `torc-a27-gerbers.zip` — 11 layers + PTH/NPTH drills + job file (sha256 `070b7ee1…72c37e67`)
-- `torc-a27-jlc-bom.csv` — `Comment,Designator,Footprint,LCSC Part #` (46 lines, 93 placements; JP1 DNP dropped, R29 has no LCSC part)
-- `torc-a27-jlc-cpl.csv` — `Designator,Mid X,Mid Y,Layer,Rotation` (93 rows, top side; J1 and TP1–6 are copper only)
+- `torc-a27-gerbers.zip`: 11 layers + PTH/NPTH drills + job file (sha256 `070b7ee1…72c37e67`)
+- `torc-a27-jlc-bom.csv`: `Comment,Designator,Footprint,LCSC Part #` (46 lines, 93 placements; JP1 DNP)
+- `torc-a27-jlc-cpl.csv`: `Designator,Mid X,Mid Y,Layer,Rotation` (93 rows, top side; J1 and TP1–6 are copper only)
 
-Regenerate: `cargo run --release --manifest-path hardware/tools/Cargo.toml --bin jlc_a27 -- hardware/A27`
+Regenerate from `../../torc-a27-bom-lcsc.csv` + `../torc-a27-cpl.csv`:
+`cargo run --release --manifest-path hardware/tools/Cargo.toml --bin jlc_a27 -- hardware/A27`
 
-## Quote status: PCB only. Assembly is blocked by the BOM.
+## Quote: JLCPCB Standard PCBA, top side (quote only; drafts saved, nothing ordered or carted)
 
-Quote only. No order, no cart item, no payment. JLC auto-saved the SMT draft as "torc-a27-gerbers".
+PCB: 4L 57×57 mm (71×71 mm with JLC edge rails), 1.6 mm, FR4 TG155, black, ENIG 1u", 2 oz outer / 1 oz inner, plugged vias, 0.2/0.35 mm min via.
 
-### Bare PCB (JLC Standard PCB, 4L 57×57 mm, 1.6 mm, FR4 TG155, black, ENIG 1u", 2 oz outer / 1 oz inner, plugged vias, 0.2/0.35 mm min via)
-
-| Qty | PCB price | Standard build time | Notes |
+| | qty 10 | qty 50 | qty 100 |
 |---|---|---|---|
-| 10 | $129.20 ($131.82 with PCBA edge rails, 71×71 mm) | 3–4 days | 2–3 days +$66.20 |
-| 50 | $178.66 | 3–4 days | incl. $25 engineering fee |
-| 100 | $259.49 | 7–8 days | 4–5 days +$39.90, 3–4 days +$44.80, 2–3 days +$79.70 |
+| PCB | $131.82 | $202.16 | $314.13 |
+| Parts (42 lines; U1, U3 not placed) | $191.52 | $834.12 | $1,454.26 |
+| Assembly (SMT + hand-solder J4/J5 + manual) | $10.89 | $36.32 | $68.17 |
+| Fees (setup $25.75 + stencil $8.27 + extended-part feeder loading $63.55 + packaging) | $98.08 | $98.14 | $98.22 |
+| **JLC total** | **$432.31** | **$1,170.74** | **$1,934.78** |
+| JLC per board | $43.23 | $23.41 | $19.35 |
+| + U1 + U3 at JLC list price (0 stock; pre-order or consign) | ~$99 | ~$478 | ~$857 |
+| **All-in per board (est.)** | **~$53.15** | **~$32.98** | **~$27.92** |
+| Lead time (standard) | PCB 3 d + assembly 5–6 d | PCB 3 d + assembly 4–5 d | PCB 3–4 d + assembly 4–5 d |
 
-Qty-10 adders: ENIG $17.30, TG155 $3.47, black $8.00, 2 oz outer $35.30, 1 oz inner $16.81, 0.2 mm via $17.35, 4-wire Kelvin test $16.97 (added automatically with the 0.2 mm via option).
+Faster assembly at qty 10: 4–5 days for +$49.63, 3–4 days for +$99.25. Shipping is not included (UPS DDP was estimated at about $26 for a bare PCB order at qty 10). Drafts on the account: `038b83cc…` (qty 10), `0e9c70cf…` (qty 50), `1831cb0f…` (qty 100). JLC's "Change PCB specifications" drops the gerber and spec, so changing qty means making a new draft.
 
-### Assembly: not quoted
+Lines placed: 44 of 46. U1 `STM32G431CBU6` (C529356) and U3 `MA730GQ-Z` (C161798) have 0 JLC stock, and so does every same-footprint variant (CBU6U, CBU3; MA730/MA732). JLC will only place them via pre-order/global sourcing, which is a parts purchase, so they were set to "do not place". The LQFP `STM32G431CBT6` (C529355, 1.2k stock) would need a footprint change.
 
-JLC matched the BOM's `LCSC_Part` numbers (copied from `torc-a27-bom-lcsc.csv`) to these parts:
+## 0.2 mm vias vs 0.3 mm
 
-| Ref | BOM intent | LCSC # | JLC resolves to |
-|---|---|---|---|
-| C1,C7–C10,C13,C24,C35,C37,C39,C40 | 100n 100V X7R 0603 | C14858 | 100 pF 50 V C0G |
-| C4,C20–C22 | 100n 100V X7R 0805 | C377773 | 2.2 µF 50 V X5R |
-| D2,D3,D7 | MBR0540 Schottky SOD-123 | C85097 | DMP2305U P-MOSFET SOT-23 |
-| D4 | SMAJ58A TVS | C78388 | P6KE22CA, DO-15 **THT**, 22 V bidirectional |
-| D6 | IN-PI15 RGB 1515 | C5349953 | XL-1010RGBC 1×1 mm (wrong footprint) |
-| D8 | MMSZ5264B 60V Zener | C176097 | 2512 0.82 Ω resistor |
-| L1 | 10 µH 3015 | C169386 | 33 µH 12.5 mm SWRB1205S |
-| R23 | 118k 0603 | C124383 | 2×20 pin header |
-| R28 | 100k 0.1% 0603 | C146350 | TC7MBL3253 mux |
-| R30A–C | 220R 1W 2512 | C294466 | SLD-12-501 slide switch |
-| C38 | 2u2 100V 1210 | C133391 | HY4306B6 TO-263 MOSFET |
-| U3 | MA730GQ-Z | C1966081 | T95C 10 µF tantalum |
-| U5 | TLV75733P LDO | C2054565 | XMC1403 MCU |
-| U6 | LMR51606 buck | C5155551 | SS-12D10 slide switch |
+The board has 336 vias at 0.2/0.5 mm, 36 at 0.25/0.55 mm and 72 at 0.3/0.6 mm. JLC's 0.3 mm tier would mean re-drilling 372 vias, and a 0.3 drill in the existing 0.5 mm pads leaves a 0.10 mm annular ring, below the board's 0.14 mm rule. So it isn't a free switch, and 0.2 mm stays: +$17.79 for the via option and +$17.21 for the four-wire test at qty 10.
 
-No part matched for C2, C33, R24, R29 or R36. Dielectric drift (not wrong parts): C5/C6/C11 and C12/C25/C26 are X5R instead of X7R; C14 is X7R instead of C0G.
+## Substitutions (old LCSC number → new; stock is JLC's, 2026-12-22)
 
-The BOM is unusable for JLC assembly until these lines are corrected. The `torc-a27-bom-lcsc.csv` per-board BOM costs (and the COST-DOWN-SPEC JLC COGS rows built on them) use the same numbers.
+| Ref | Old LCSC (what JLC resolved it to) | New part | LCSC | JLC type | Stock | Key specs |
+|---|---|---|---|---|---|---|
+| C1,C7–C10,C13,C24,C35,C37,C39,C40 | C14858 (100 pF C0G) | Yageo CC0603KRX7R0BB104 | C113803 | Ext | 202k | 100 nF 100 V X7R 0603; no 100 V 0603 Basic exists |
+| C2 | unmatched | Yageo CC0805KKX7R0BB473 | C107126 | Ext | 82k | 47 nF 100 V X7R 0805 |
+| C4,C20–C22 | C377773 (2.2 µF 50 V) | Samsung CL21B104KCFNNNE | C28233 | **Basic** | 2.9M | 100 nF 100 V X7R 0805 |
+| C14 | C1604 (2.2 nF X7R) | Samsung CL10C222JB8NNNC | C33353 | Ext | 5.3k | 2.2 nF 50 V C0G 0603 |
+| C30–C32,C41–C46 | C3891756 (3 in stock) | Murata GRM32EC72A106KE05L | C576517 | Ext | 148k | 10 µF 100 V X7S ±10% 1210 (K-tolerance sibling, same footprint) |
+| C33 | unmatched | Murata GCM21BC72A105KE36L | C126585 | Ext | 32k | 1 µF 100 V X7S 0805 |
+| **C38** | C133391 (TO-263 MOSFET) | Samsung CL32B225KCJSNNE | C55151 | Ext | 29k | 2.2 µF 100 V X7R ±10% 1210 |
+| D2,D3,D7 | C85097 (P-MOSFET) | onsemi MBR0540T1G | C21353 | Ext | 228k | 40 V 0.5 A Schottky SOD-123, 20 µA @ 40 V. Basic B5819W (C8598) fits the footprint but leaks up to 1 mA |
+| **D4** | C78388 (P6KE22CA, THT) | MDD SMAJ58A | C123816 | Ext | 13k | 400 W, 58 V Vrwm, 64.4 V min Vbr, 93.6 V Vc @ 4.3 A, unidirectional, SMA |
+| **D6** | C5349953 (1×1 mm LED) | OPSCO SK6805-EC15 | C2890035 | Ext | 198k | 1.5×1.5 mm addressable RGB (WS2812-protocol), 3.5–5.5 V; footprint `A24_SK6805_EC15` is drawn for this part. IN-PI15TAT5R5G5B (C7429437) 0 stock |
+| D8 | C176097 (2512 resistor) | LRC LMSZ5264BT1G | C883189 | Ext | 2.4k | 60 V 500 mW Zener SOD-123 (onsemi C14098 has 4 in stock) |
+| **L1** | C169386 (33 µH 12.5 mm) | TDK VLS3015CX-100M-1 | C2044430 | Ext | 2.2k | 10 µH ±20%, 239 mΩ, 0.92 A Isat/Irms, shielded 3×3×1.5 mm (the BOM's own MPN) |
+| Q1–Q8 | C53262891 (HXY, 510 stock) | Infineon BSC040N10NS5 | C534334 | Ext | 7.7k | 100 V, 4.0 mΩ @ 10 V, TDSON-8 5×6; $0.58 @ 100, about the clone's price |
+| R1,R3–R5,R8,R9,R15 | C98220 | Uniroyal 0603WAF1002T5E | C25804 | **Basic** | 46M | 10 k 1% 0603 |
+| R16 | C22548 | Uniroyal 0603WAF1001T5E | C21190 | **Basic** | 32M | 1 k 1% 0603 |
+| R23 | C124383 (pin header) | Uniroyal 0603WAF1183T5E | C25806 | Ext | 142k | 118 k 1% 0603 |
+| R24 | unmatched | Yageo RC0603FR-0722K1L | C137768 | Ext | 122k | 22.1 k 1% 0603 |
+| R28 | C146350 (analog mux) | Yageo RT0603BRD07100KL | C122538 | Ext | 757k | 100 k 0.1% 25 ppm thin film |
+| R29 | unmatched | Yageo RT0603BRE071K96L | C861742 | Ext | 1.9k | 1.96 k 0.1% **50 ppm** (25 ppm part C861213 has 1 in stock) |
+| R30A–C | C294466 (slide switch) | Yageo RC2512FK-07220RL | C877859 | Ext | 813 | 220 Ω 1% 1 W 2512 (300 needed for 100 boards) |
+| R36 | unmatched | Vishay CRCW08051R00FKEAHP | C313850 | Ext | 4.9k | 1 Ω 1% 0.5 W pulse 0805 |
+| U3 | C1966081 (tantalum cap) | MPS MA730GQ-Z | C161798 | Ext | **0** | correct part; not stocked |
+| U5 | C2054565 (XMC1403 MCU) | TI TLV75733PDBVR | C485517 | Ext | 48k | 3.3 V 1 A LDO SOT-23-5 |
+| U6 | C5155551 (slide switch) | TI LMR51606YFDBVR | C22439294 | Ext | 3.2k | Same pinout and 1.1 MHz as YDBVR (2 in stock), but forced-PWM: no PFM at light load, so a few mA more quiescent at idle |
 
-### Stock problems with correctly matched parts (qty 10)
+Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (Basic); D5, J4/J5, J6 (USB4110-GF-A, 13.6k), Q9, R10, R20–R22, U2, U4, U7 (Ext); R2, R6/R7, R12, R13/R14, R18, R31, R32 (Basic). Dielectric drift kept: C5/C6/C11 and C12/C25/C26 are X5R Basic parts on 3.3/5 V rails (BOM said X7R); C3 is a 50 V part (BOM said 25 V).
 
-- U1 STM32G431CBU6 (C529356): 10 short at JLC
-- J6 USB4110-GF-A (C5143397): 0 in JLC stock
-- C30–C32, C41–C46 10 µF 100 V 1210 (C3891756): 3 in stock, need 90
-- D6 (whichever part ends up chosen): the current match shows 0 stock
+## Process flags
 
-### Process flags
-
-- **THT / hand-solder:** J4, J5 XT30PW(2+2) right-angle THT, hand-soldering fee. D4 is THT only because of the wrong LCSC number.
-- **Extended parts:** everything except the plain 0603/0805 resistors and caps is Extended, so each unique extended part carries JLC's loading fee.
-- **PCBA type:** Economic is disabled for this spec, so the quote is Standard, which adds edge rails (71×71 mm). Depanel service is optional and extra.
-- **Stackup / finish vs spec:** material switched to FR4 TG155 automatically. JLC defaults to the 7628 prepreg stackup, and no impedance stackup was specified. Vias are plugged, not tented (tented isn't offered at 4 layers). JLC only offers "Black" (no matte option; spec says matte black), and it flags the black + 2 oz + ENIG combination as rare, with an extra charge.
+- THT / hand-solder: J4/J5 XT30PW(2+2) right-angle, $3.61 hand-solder fee per order.
+- Extended parts: 29 unique extended lines placed, $63.55 feeder loading per order. Basic swaps saved three extended lines (R1-group, R16, C4-group).
+- Economic PCBA is disabled for this spec, so Standard PCBA with edge rails (depanel optional, extra).
+- Stackup/finish: TG155 is forced, JLC default 7628 stackup (no impedance stackup specified), vias plugged (tented isn't offered at 4L), plain black (accepted in place of matte).
+- Placement rotations were not visually checked in JLC's preview. Enable "Confirm Parts Placement" on the first order.
