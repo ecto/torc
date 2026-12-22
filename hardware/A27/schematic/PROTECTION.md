@@ -37,6 +37,15 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
   2. It must not trip or lock at a normal plug-in, nor in bus dips when a neighbour starts or brakes. Those get simulated.
   3. The cause is stored where the power board can read it, as long as the board still has 3.3 V.
 - **Catch with 1 and 3:** with the input open, 3.3 V lasts only as long as the bus capacitors do. After a short on VM it is gone at once, and RBY alone cannot run U6. So a command over CAN reaches the board only if the logic is still alive. Otherwise only switching the 48 V off helps, and the power board sees a silent drive. U7 has two fault outputs (FLT_I, FLT_T), open today, that can tell overcurrent from temperature.
+- **Three ways to release and read it, decision open** (firmware pointed out that U1 is dead in that state):
+
+  | | Release | Cause readable | Price |
+  |---|---|---|---|
+  | Only by switching the 48 V off | works always | only if U1 managed to write it to flash first (about 0.13 ms, E). Doubtful after a hard short | simplest |
+  | Own wire from the power board | works always | over that wire | one more wire and contact per drive |
+  | **Logic supply from before Q7 (proposed)** | over CAN, and by switching the 48 V off | at leisure: the U7 latch keeps the cause, U1 reads it | QF, U6 and U2's supply pin are then no longer behind U7. That branch needs its own current limit and protection against a reversed supply |
+
+  With the third way RBY no longer has to carry U6 at plug-in either. Pins for it, from firmware: PC14 and PC15 for the cause, PB10 with a pull-down for the release. Not PB3 or PB4.
 - **"48 V has been gone" needs a level and a time,** longer than any dip on the bus. Comes from the simulation.
 
 ## Footprints of U1, U3, Y1 and L1
