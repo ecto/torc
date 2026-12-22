@@ -581,6 +581,12 @@ impl Control {
         self.driver_frame = false;
         start_encoder();
 
+        // Off within about 2 µs of the sample, not at the end of the tick. The
+        // tick sees the same samples, or else the lost bridge, and latches.
+        if self.bridge_on && self.over_trip() {
+            TIM1.bdtr().modify(|w| w.set_moe(false));
+        }
+
         // While that runs: everything that does not need the angle.
         self.report();
         self.slow.poll();
@@ -637,6 +643,15 @@ impl Control {
             start_driver_frame(frame);
             self.driver_frame = true;
         }
+    }
+
+    /// Wait for the pair of phases sampled at the peak and check only those.
+    /// Missing samples count as too much current.
+    #[inline(always)]
+    fn over_trip(&self) -> bool {
+        let sampled = (0..50).any(|_| ADC1.isr().read().jeoc() && ADC2.isr().read().jeoc());
+        let counts = [ADC1, ADC2].map(|adc| adc.jdr(0).read().jdata());
+        !sampled || self.drive.over_trip([self.sequence.adc1[0], self.sequence.adc2], counts)
     }
 
     /// Count the last period, and describe it if the main loop has asked.

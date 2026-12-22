@@ -475,6 +475,25 @@ fn overcurrent_is_caught_on_every_leg_and_sign() {
     }
 }
 
+/// The early check must agree with the tick: every leg, both signs, any pair.
+#[test]
+fn early_overcurrent_check_covers_the_third_leg() {
+    let rig = Rig::running(0.0);
+    for (amps, want) in [(66.0, false), (68.5, true)] {
+        for sign in [1.0, -1.0] {
+            for leg in 0..3 {
+                let phase: [u16; 3] = core::array::from_fn(|n| {
+                    a27::counts::current(sign * if n == leg { amps } else { -amps / 2.0 })
+                });
+                for legs in [[0, 1], [2, 0], [2, 1]] {
+                    let got = rig.drive.over_trip(legs, legs.map(|n| phase[n]));
+                    assert_eq!(got, want, "{amps} A, sign {sign}, leg {leg}, read {legs:?}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn overvoltage_latches() {
     let mut rig = Rig::running(5.0);

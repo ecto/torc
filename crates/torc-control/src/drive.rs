@@ -555,6 +555,20 @@ impl Drive {
         faults
     }
 
+    /// True if two phases sampled with the bridge on, or the third that follows
+    /// from them, are over the trip level. A board can ask this as soon as it
+    /// has the pair, and turn the bridge off long before [`Drive::tick`] is done.
+    /// The tick then finds and latches the same fault.
+    #[inline(always)]
+    pub fn over_trip(&self, legs: [usize; 2], counts: [u16; 2]) -> bool {
+        let trip = self.config.limits.current_trip;
+        let a = a27::current(counts[0], self.zero[legs[0]]);
+        let b = a27::current(counts[1], self.zero[legs[1]]);
+        // `max` would hide a NaN, so test each current for being inside.
+        let inside = |i: f32| (-trip..=trip).contains(&i);
+        !(inside(a) && inside(b) && inside(a + b)) || counts.into_iter().any(a27::current_saturated)
+    }
+
     fn phase_currents(&self, raw: &RawInputs, duty: [f32; 3]) -> [f32; 3] {
         let measured = core::array::from_fn(|leg| a27::current(raw.phase[leg], self.zero[leg]));
         reconstruct(measured, duty)
