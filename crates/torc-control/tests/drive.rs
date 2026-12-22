@@ -74,6 +74,10 @@ impl Rig {
     fn ready() -> Self {
         let mut rig = Self::new();
         rig.run(0.3);
+        // Wait, standing still, until the brake may work.
+        for _ in 0..(2.0 * a27::PWM_HZ) as u32 {
+            rig.out = rig.drive.tick(&rig.raw);
+        }
         assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
         rig
     }
@@ -604,5 +608,33 @@ fn unsafe_configurations_are_rejected() {
         let mut cfg = config();
         spoil(&mut cfg);
         assert_eq!(Drive::new(cfg, ResetCause::Normal).err(), Some(want), "case {n}");
+    }
+}
+
+/// A reset must not hand the brake a fresh energy budget: the resistors are
+/// still hot. Bus stuck at 55 V, resets at every kind of interval.
+#[test]
+fn repeated_resets_cannot_cook_the_brake() {
+    const SECONDS: f32 = 30.0;
+    let watts = 55.0 * 55.0 / a27::BRAKE_OHMS;
+    for interval in [0.05, 0.5, 1.6, 1.8, 2.5, 7.0f32] {
+        for cause in [ResetCause::Normal, ResetCause::Watchdog] {
+            let mut rig = Rig::with(config(), cause);
+            rig.raw.bus = a27::counts::bus_voltage(55.0);
+            let per_boot = (interval * a27::PWM_HZ) as u32;
+            let (mut on, mut pulse, mut longest) = (0.0f32, 0.0f32, 0.0f32);
+            for tick in 0..(SECONDS * a27::PWM_HZ) as u32 {
+                if tick % per_boot == 0 {
+                    rig.drive = Drive::new(config(), cause).unwrap();
+                }
+                let duty = rig.drive.tick(&rig.raw).brake;
+                on += duty * a27::DT;
+                pulse = if duty > 0.0 { pulse + a27::DT } else { 0.0 };
+                longest = longest.max(pulse);
+            }
+            let average = on * watts / SECONDS;
+            assert!(average <= 6.0, "{average} W, reset every {interval} s, {cause:?}");
+            assert!(longest <= 0.5, "{longest} s, reset every {interval} s, {cause:?}");
+        }
     }
 }

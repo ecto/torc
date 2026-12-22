@@ -175,7 +175,8 @@ pub struct Drive {
     zero: [f32; 3],
     i_q_ref: f32,
     foc: FocState,
-    /// Running average of current squared [A²].
+    /// Running average of current squared [A²]. Only updated while running, so it
+    /// does not cool while the bridge is off. That errs on the safe side.
     heat: f32,
 
     v_bus: f32,
