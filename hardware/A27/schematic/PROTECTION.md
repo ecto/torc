@@ -47,6 +47,7 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 **Provisional off time: at least 45 s, and the port must measure below 5 V before it goes on again** (C, not measured; to be confirmed once the latch is drawn).
 - Worst case is one drive alone on the port: its 26 capacitors empty only through about 38k. That takes about 28 s to 5 V.
 - Capacitors on the port's own side come on top. With 1 mF there it would take about 2 minutes. So the voltage counts, not the time alone. If the port cannot measure it, the time has to be set for its own capacitors.
+- The robot side confirmed this order of size (calculated there): 1 mF through its own discharge resistors takes about 95 s from 57.6 to 5 V. **On a port that cannot measure its output, a person measures it.** The 45 s are only the minimum.
 - A motor that is turned by hand or by a falling leg keeps the bus up.
 
 **The port feeds several motors, and all of them lose power.** So, in this order:
