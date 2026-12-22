@@ -11,6 +11,10 @@ sudo ip link set can0 up type can bitrate 1000000
 cargo run --release -- watch --log first.csv
 ```
 
+A bench build is always node 127, the default. For a normal build give `--node`.
+**A board with a bench build must not go on a robot.** The program says so whenever it
+finds one. Flash the normal build first.
+
 | Command | Does | Sends |
 |---|---|---|
 | `watch` | Shows what the drive reports | nothing |

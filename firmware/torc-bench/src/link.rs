@@ -49,7 +49,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Bus(e) => write!(f, "CAN: {e}"),
-            Error::Silent => write!(f, "no reports from the drive"),
+            Error::Silent => write!(f, "no reports from the drive. A bench build is node 127, for another give --node"),
             Error::NotReady(state, faults) => {
                 write!(f, "the drive is not ready: {state:?}, faults: {}", frames::fault_names(*faults))
             }

@@ -23,10 +23,11 @@ impl Frame {
     }
 }
 
-/// `amps` along q. Rounded to 10 mA.
+/// `amps` along q. Rounded to 10 mA. A bench build only listens to its own identifier.
 pub fn command(node: u8, seq: u8, enable: bool, amps: f32) -> Frame {
     let [lo, hi] = ((amps * 100.0).round() as i16).to_le_bytes();
-    Frame::new(COMMAND_ID + node as u16, &[enable as u8, seq, lo, hi])
+    let id = if node == bench::NODE { bench::COMMAND_ID } else { COMMAND_ID };
+    Frame::new(id + node as u16, &[enable as u8, seq, lo, hi])
 }
 
 /// `turn` is the field's electrical angle, 1 for a whole turn.
@@ -131,6 +132,8 @@ mod tests {
     #[test]
     fn the_firmware_reads_what_this_sends() {
         let c = can::command(command(3, 9, true, -1.5).bytes()).unwrap();
+        assert_eq!(command(3, 9, true, 0.0).id, 0x103);
+        assert_eq!(command(bench::NODE, 9, true, 0.0).id, can::listens(bench::NODE)[0]);
         assert!(c.enable && !c.clear_faults && c.seq == 9 && (c.i_q + 1.5).abs() < 1e-3);
         let f = bench::fixed_angle(fixed_angle(3, 9, 1.25, 2.0).bytes()).unwrap();
         assert!((f.angle - core::f32::consts::FRAC_PI_2).abs() < 1e-3 && (f.current - 2.0).abs() < 1e-3);

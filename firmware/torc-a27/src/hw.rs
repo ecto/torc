@@ -498,15 +498,9 @@ fn can_bus() {
         w.set_nsjw(can::SEGMENT_2 as u8 - 1);
     });
     // One filter per identifier we take, exactly, into FIFO 0. Drop the rest.
-    let filters = [
-        can::COMMAND_ID,
-        #[cfg(feature = "bench")]
-        can::bench::FIXED_ID,
-        #[cfg(feature = "bench")]
-        can::bench::CALIBRATE_ID,
-    ];
+    let filters = can::listens(settings::NODE);
     for (n, id) in filters.into_iter().enumerate() {
-        let id = (id + settings::NODE as u16) as u32;
+        let id = id as u32;
         FDCANRAM1.flssa(n).write_value(0b10 << 30 | 0b001 << 27 | id << 16 | 0x7FF);
     }
     can.rxgfc().write(|w| {
@@ -1084,4 +1078,5 @@ fn send(id: u16, data: [u8; 8]) {
     FDCAN1.txbar().write(|w| w.set_ar(slot, true));
 }
 
-const _: () = assert!(settings::NODE <= can::MAX_NODE);
+#[cfg(not(feature = "bench"))]
+const _: () = assert!(settings::NODE >= 1 && settings::NODE <= can::MAX_NODE);

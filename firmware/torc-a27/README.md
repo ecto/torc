@@ -5,6 +5,11 @@ Rust firmware for the STM32G431CB on torc A27c. The control code is
 
 **Never run on hardware.** Nothing here has been flashed or measured.
 
+**Never flash a build with the `bench` feature onto a drive in a robot.** It accepts a
+record with an unchecked angle and has other limits. It is always node 127 and
+ignores a robot's commands, so its bridge stays off there, but the joint is then dead.
+**Bench builds from before this change obey a robot's commands:** replace them.
+
 ```sh
 cargo test                                                   # host
 cargo build --release --target thumbv7em-none-eabihf         # chip
@@ -15,7 +20,7 @@ cargo test --test netlist -- --ignored                       # pins against the 
 |---|---|
 | (none) | Motor and board data come from their own flash page. Without a valid record the bridge timer never starts |
 | `example-motor` | Made-up motor instead of the record, for simulation. Never run a motor with it |
-| `bench` | Bench only: current along a fixed angle, at most 3 A for 10 s, to find how the encoder is mounted. Also the encoder's self-calibration, with the bridge off. Visible in CAN frame 0x300. A normal build cannot be switched into it. Also low limits: arms from 26 V, overvoltage at 52 V, and a peak current of 2 A, or `TORC_BENCH_AMPS=1` to `30` when building |
+| `bench` | Bench only: current along a fixed angle, at most 3 A for 10 s, to find how the encoder is mounted. Also the encoder's self-calibration, with the bridge off. Visible in CAN frame 0x300. Always node 127, and deaf to the normal command 0x100. A normal build cannot be switched into it. Also low limits: arms from 26 V, overvoltage at 52 V, and a peak current of 2 A, or `TORC_BENCH_AMPS=1` to `30` when building |
 | `internal-clock` | Ignore Y1. The drive will not arm and CAN stays silent |
 
 ## What turns the bridge off

@@ -7,11 +7,13 @@
 //! | 0x200 + node | out | state + checks, temperature i8 [°C], faults u16 (the lower 16 bits), bus u16 [10 mV], q current i16 [10 mA] |
 //! | 0x300 + node | out | speed f32 [rad/s], q reference i16 [10 mA], longest tick u8 [16 cycles], faults from bit 16 up u8, its top bit set in a bench build |
 //!
-//! Bench builds only (feature `bench`):
+//! Bench builds only (feature `bench`). They are always node 127, which no robot
+//! uses, and ignore 0x100: a robot cannot turn their bridge on.
 //!
 //! | id           | dir | bytes                                                       |
 //! |--------------|-----|-------------------------------------------------------------|
 //! | 0x500 + node | in  | seq, field angle u16 [turn / 65536, electrical], current u16 [10 mA] |
+//! | 0x540 + node | in  | what 0x100 is for a normal build |
 //! | 0x580 + node | out | encoder as it reads u32 [turn / 2^32], d current i16 [10 mA], d voltage i16 [10 mV] |
 //! | 0x600 + node | in  | encoder calibration: seq, 0 look, 1 start, 2 a person will start it by the pin |
 //! | 0x680 + node | out | instead of 0x580 after the first 0x600: speed range, status (each 255 if the encoder does not answer), flags (1 started here, 2 bridge off until power-off, 4 record in flash void, 8 that failed) |
@@ -26,8 +28,20 @@ use torc_control::{Command, State, Telemetry};
 pub const COMMAND_ID: u16 = 0x100;
 pub const STATUS_ID: u16 = 0x200;
 pub const MOTION_ID: u16 = 0x300;
-/// Node numbers run from 0 to this.
-pub const MAX_NODE: u8 = 0x7F;
+/// Node numbers of normal builds run from 1 to this.
+pub const MAX_NODE: u8 = 0x7E;
+
+/// Identifiers this build listens to. Everything else is dropped by the hardware.
+#[cfg(not(feature = "bench"))]
+pub const fn listens(node: u8) -> [u16; 1] {
+    [COMMAND_ID + node as u16]
+}
+
+/// None of these is one a robot sends.
+#[cfg(feature = "bench")]
+pub const fn listens(node: u8) -> [u16; 3] {
+    [bench::COMMAND_ID + node as u16, bench::FIXED_ID + node as u16, bench::CALIBRATE_ID + node as u16]
+}
 
 /// Bit time in CAN clock cycles: prescaler 4, 1 + 15 + 4 quanta, sampled at 80 %.
 pub const PRESCALER: u32 = 4;
@@ -89,7 +103,11 @@ pub mod bench {
     use crate::calibration::{Action, Progress, Request};
     use torc_control::bench::FixedAngle;
 
+    /// Bench builds only, and always.
+    pub const NODE: u8 = 0x7F;
     pub const FIXED_ID: u16 = 0x500;
+    /// Clear of the others, as the node is always [`NODE`].
+    pub const COMMAND_ID: u16 = 0x540;
     pub const ENCODER_ID: u16 = 0x580;
     pub const CALIBRATE_ID: u16 = 0x600;
     pub const PROGRESS_ID: u16 = 0x680;
@@ -139,6 +157,26 @@ mod tests {
     fn bit_timing_is_one_megabit() {
         let bit = PRESCALER * (1 + SEGMENT_1 + SEGMENT_2);
         assert_eq!(crate::clock::CAN_HZ / bit, 1_000_000);
+    }
+
+    /// A robot sends to 0x000-0x4FF. A bench build must hear none of it, for any
+    /// node number.
+    #[cfg(feature = "bench")]
+    #[test]
+    fn a_bench_build_is_deaf_to_a_robot() {
+        let ids = listens(crate::settings::NODE);
+        assert_eq!(ids, [0x5BF, 0x57F, 0x67F]);
+        for node in 0..=0x7F {
+            assert!(!ids.contains(&(COMMAND_ID + node)));
+        }
+        assert!(crate::settings::NODE > MAX_NODE);
+    }
+
+    #[cfg(not(feature = "bench"))]
+    #[test]
+    fn a_normal_build_hears_only_its_own_command() {
+        assert_eq!(listens(5), [0x105]);
+        assert!((1..=MAX_NODE).contains(&crate::settings::NODE));
     }
 
     #[test]

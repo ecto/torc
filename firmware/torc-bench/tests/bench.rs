@@ -17,7 +17,7 @@ use torc_control::record::Record;
 use torc_control::{a27, bench::FixedAngle, *};
 use torc_motor_model::MotorSim;
 
-const NODE: u8 = 1;
+const NODE: u8 = can::bench::NODE;
 const STEPS: usize = 6;
 static NEVER: AtomicBool = AtomicBool::new(false);
 
@@ -229,7 +229,7 @@ impl Bus for Wire {
             return Err(io::Error::other("adapter unplugged"));
         }
         board.heard.push(frame);
-        if frame.id == can::COMMAND_ID + NODE as u16 {
+        if frame.id == can::bench::COMMAND_ID + NODE as u16 {
             board.command = can::command(frame.bytes()).expect("a command the firmware accepts");
         } else if frame.id == can::bench::FIXED_ID + NODE as u16 {
             board.fixed = can::bench::fixed_angle(frame.bytes());
