@@ -62,7 +62,13 @@ flags are cleared, and collected over all restarts until one report has gone out
   all, as from today's firmware, is unknown too.
 - An ordered restart uses the software reset, so it never looks like a watchdog.
 - **The brown-out level must be raised,** in the option bytes, from the lowest to about 2.8 V, and
-  checked at the start. As delivered, a dip to 2 V would leave no flag.
+  checked at the start, in bench builds too. As delivered, a dip to 2 V would leave no flag.
+- **The rule for the bus clamps relies on two things here:** the flags are collected until
+  the first report has gone out, and that report waits for the listening time of over 1 s. A
+  drive that is losing its supply then shows 8 in its first report. Tell hardware before
+  changing either. A bench build does not listen first, so there the rule does not apply.
+- A restart the firmware causes itself through the watchdog, after an internal error or a
+  lost clock, counts like any other watchdog restart. Its reason is reported as well, format open.
 - **USB is not reported:** no pin of the board sees its 5 V. A person has to check.
 
 **0x700 + node: which motor this is.** The serial number from the record, 16
