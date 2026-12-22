@@ -275,7 +275,7 @@ The tests above show that nothing trips by mistake. These show that everything t
 | 8 | Start and restart at 36 V, 100 times cold and 100 times at 85 C. Then ten bus dips each to 20, 12 and 5 V, 1 to 200 ms long | starts every time within 1 s. After a dip: running, or off and tripped. Never on and off by turns |
 | 9 | Trip each path once for real: freeze (while running, U1 halted), sum, U2's FET monitor at 0.3 V, U7, overvoltage with firmware halted, U2 losing its supply while running | all gates stay off. **Neither a restart of U1 nor a pulse on ENABLE releases it.** U2's FET monitor alone may be released by ENABLE, that is how the chip works |
 | 10 | False trips of U2's FET monitor at full current, board at 85 C, 10 hours | none |
-| 11 | Short in the motor wires through about 20 uH, 10 times, 50.4 V then 59.3 V | trips, board works afterwards, VM peak below 90 V, slope below 2 V/us |
+| 11 | Short in the motor wires through about 20 uH, 10 times, 50.4 V then 59.3 V | trips, board works afterwards, **drain to source at each FET below 90 V, spike included** (audit), measured right at its pins, slope on VM below 2 V/us |
 | 12 | Voltage at the INA241 inputs during dead time, at 30 A | never below -5 V |
 | 13 | Standing still with 30 A in one phase: 2.7 W in a 3 W shunt | resistor stays within its maker's derating curve at the measured board temperature. Otherwise firmware limits current or time at standstill |
 | 14 | Start test of PROTECTION.md, with UC4's supply lifted, with its fourth output lifted, with one phase output of UC1 and of UC2 lifted, **with each of UC2's two sum outputs and each of UC3's three outputs lifted in turn** | refuses to start every time. **Until this is passed, no motor runs on the board outside the bench** |
@@ -294,4 +294,39 @@ A half bridge covers one phase at a time. The sum threshold needs all three: rep
 2. **Bench test on a switching half bridge, before any robot use:** pass mark in section 6. INA241B1, and TMCS1123A1 as the fallback.
 3. JLC's way to get the INA241. Stock is checked live before an order.
 4. Final placement after the motor pads and the capacitor count are settled. The phase shunts sit in the 30 A path.
-5. **Voltage peaks at the bridge FETs are provisional (multisim, 2026-12-22).** Its runs had no stray inductance in the bridge or at the clamp. Not valid: drain-source peaks while switching and at the 45 A turn-off, and the negative swing at U2's phase pins. The FETs are 100 V types and the bus alone reaches 83 to 96 V in the runs, so little is left for spikes. **No layout is finished before the run with stray inductance.** Loop in the present, unrouted placement, measured round the pads from the nearest 10 uF capacitor: phase A 42 mm, B 57 mm, C 47 mm; from the nearest 100 nF 43 to 45 mm. The clamp DVM sits 32 to 47 mm away. Estimate: 5 to 10 nH with an unbroken ground plane right below, 20 or more if the plane is cut there.
+5. **Voltage peaks at the bridge FETs are provisional (multisim, 2026-12-22).** Its runs had no stray inductance in the bridge or at the clamp. Not valid: drain-source peaks while switching and at the 45 A turn-off, and the negative swing at U2's phase pins. The FETs are 100 V types. Audit's limit is **90 V at the FET itself, spike included.** Bus peaks and the way to get under it: next section. **No layout is finished before the run with stray inductance.** Loop in the present, unrouted placement, measured round the pads from the nearest 10 uF capacitor: phase A 42 mm, B 57 mm, C 47 mm; from the nearest 100 nF 43 to 45 mm. The clamp DVM sits 32 to 47 mm away. Estimate: 5 to 10 nH with an unbroken ground plane right below, 20 or more if the plane is cut there.
+
+## Bus peak after the bridge opens, and the 90 V limit (2026-12-22)
+
+After the bridge opens, the motor current runs through the clamp DVM. The capacitors set how fast the bus rises, **the clamp sets how high.** All values: one hot 5.0SMDJ54A at the top of its breakdown range, 26 capacitors 35 % low, highest real trip, full back-EMF. The clamp's worst part cannot be ruled out, it is within its sheet.
+
+| Case | Current | Bus from | Bus peak | Still possible? |
+|---|---|---|---|---|
+| Low-side sensing, 240 uH | 51 A | 57.5 V | 89.0 V (S) | no, replaced by phase sensing |
+| Low-side sensing, lower inductance | 57 to 88 A | 57.5 to 59.3 V | **89.9 to 96.1 V** (S) | no, same reason |
+| **Phase sensing, about 50 uH** | 45 A | 59.3 V | **82.0 V** (S) | yes, when a trip meets full speed |
+| **Phase sensing, 240 uH** | 40 A | 57.5 V | **about 85 V** (C, not simulated) | yes. The current lasts longer and heats the clamp more |
+| Phase sensing, 12 to 18 capacitors | up to 45 A | up to 59.3 V | 83 to 86 V (S) | only with fewer capacitors |
+| Working limit of 59 A | 59 A | 59.3 V | **87 to 92 V** (C) | not reached by a known case, but it was allowed |
+| Hard short on the board or in the motor wires | 120 A and more | any | over 90 V | yes. "May die, must not burn", see the burn test |
+
+**So every simulated case over 90 V belongs to the sensing we dropped.** But 82 to 87 V leaves only 3 to 8 V for the spike, and **59 A no longer holds as a limit with one clamp.** The supply lead was 1 to 3 uH; it hardly matters here.
+
+What helps, for 40 to 45 A and for 59 A:
+
+| | Bus peak | Heat | Space and cost |
+|---|---|---|---|
+| Today, one clamp | 81 to 87 V, 87 to 92 V | - | - |
+| **Two of the same clamp in parallel (proposed)** | **73 to 79 V, 77 to 81 V** (C, both at the top of their range) | none in operation | 10.4 x 6.3 mm more, about $0.30 |
+| Clamp one step lower, 5.0SMDJ51A | about 4 V less | starts at 56.7 V, so it conducts at bus levels allowed today: **no** | same |
+| More capacitors | hardly less, they fill within microseconds | - | - |
+| Slower turn-off | same bus, but smaller spike | half the gate current: about 0.3 W more per phase at 28 A (C) | none |
+| **120 V FETs, ISC030N12NM6** | same bus, limit 108 V by the same rule | less: 3.04 instead of 4.0 mOhm. Output charge 139 instead of 75 nC | about the same size, **land not compared,** stock and price not known |
+| 150 V FETs, BSC093N15NS5 | same bus, limit 135 V | **2.3 times the conduction heat:** 10 instead of 4.3 W in the worst FET standing at 28 A (C) | same size. **No:** too hot |
+
+- Two parallel clamps do not share evenly: the lower one takes more. The bus then stays below these values, but that one part gets hotter. To be checked in the run.
+- FETs with a higher voltage help only the FETs. The bus capacitors stay 100 V parts, U2 102 V.
+- **Spike, rough (C):** at 200 mA gate current about 1.4 V per nH, at 300 mA about 2.2 V per nH. From 80 V on the bus, 10 V are left: about 7 nH or 4.5 nH.
+- **Order:** two clamps and a tight loop first. If the run says that is not enough, slower turn-off, then 120 V FETs.
+
+**Aim for the placement, whatever the run says** (audit): 10 uF and 100 nF capacitors right at each half bridge, VM pad at the high-side drain, ground pad at the shunt, unbroken ground plane directly below, no vias in between. Both clamps next to the bridge, each with its own short return. The present 42 to 57 mm are too long.
