@@ -63,6 +63,7 @@ flags are cleared, and collected over all restarts until one report has gone out
 - An ordered restart uses the software reset, so it never looks like a watchdog.
 - **The brown-out level must be raised,** in the option bytes, from the lowest to about 2.8 V, and
   checked at the start, in bench builds too. As delivered, a dip to 2 V would leave no flag.
+  If the level read back is not the highest, byte 4 is 0, "unknown", whatever the flags say.
 - **The rule for the bus clamps relies on two things here:** the flags are collected until
   the first report has gone out, and that report waits for the listening time of over 1 s. A
   drive that is losing its supply then shows 8 in its first report. Tell hardware before
