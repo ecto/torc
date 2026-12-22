@@ -29,7 +29,10 @@ static PROGRESS: Mutex<Cell<crate::calibration::Progress>> = Mutex::new(Cell::ne
     status: None,
     started: false,
     blocked: false,
+    voided: None,
 }));
+#[cfg(feature = "bench")]
+static VOIDED: Mutex<Cell<Option<bool>>> = Mutex::new(Cell::new(None));
 static REPORT_WANTED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 static REPORT: Mutex<Cell<Option<(Telemetry, u32)>>> = Mutex::new(Cell::new(None));
 /// PWM periods completed. The watchdog is only fed while this moves.
@@ -179,6 +182,51 @@ pub fn record() -> [u8; BYTES] {
     }
     // SAFETY: `memory.x` puts it in flash, and nothing writes there.
     unsafe { core::ptr::read_volatile(&raw const _record) }
+}
+
+/// Make the record in flash void: zeros over its last double word, the only value
+/// that may go over something already written (RM0440 5.3.7). Takes up to 83 µs, and
+/// everything that reads flash waits. Returns whether it worked.
+///
+/// If the power fails on the way, the CRC does not fit any more, or the double word
+/// cannot be read at all and the chip stops at start-up. Either way no drive.
+#[cfg(feature = "bench")]
+fn void_record() -> bool {
+    use torc_control::record::VOID_AT;
+    extern "C" {
+        static mut _record: [u8; BYTES];
+    }
+    let tail = (&raw mut _record).cast::<u32>().wrapping_add(VOID_AT / 4);
+    let is_void = || (0..2).all(|n| unsafe { tail.add(n).read_volatile() } == 0);
+    if is_void() {
+        return true;
+    }
+    // The caller made sure of this. It is cheap to look again.
+    if TIM1.bdtr().read().moe() || FLASH.sr().read().bsy() {
+        return false;
+    }
+    if FLASH.cr().read().lock() {
+        FLASH.keyr().write_value(0x4567_0123);
+        FLASH.keyr().write_value(0xCDEF_89AB);
+    }
+    // Old error flags would block it. Writing them back clears them.
+    let old = FLASH.sr().read();
+    FLASH.sr().write_value(old);
+    FLASH.cr().modify(|w| w.set_pg(true));
+    // SAFETY: the record's own page, which holds nothing else and no code.
+    unsafe {
+        tail.write_volatile(0);
+        cortex_m::asm::isb();
+        tail.add(1).write_volatile(0);
+    }
+    cortex_m::asm::dsb();
+    // Ends by itself after 83 µs. If not, the watchdog would end it.
+    while FLASH.sr().read().bsy() {}
+    let sr = FLASH.sr().read();
+    FLASH.cr().modify(|w| w.set_pg(false));
+    FLASH.cr().modify(|w| w.set_lock(true));
+    let failed = sr.progerr() || sr.wrperr() || sr.pgaerr() || sr.sizerr() || sr.pgserr();
+    !failed && is_void()
 }
 
 /// The chip's own serial number (RM0440, 96-bit unique device ID).
@@ -748,6 +796,12 @@ impl Control {
             overrun: self.overrun || !sampled || gap > reg::PERIOD_CYCLES * 3 / 2,
             command,
         };
+        // Writing the flash stalls everything for two periods. The bridge is off
+        // for good then, so a late interrupt means nothing.
+        #[cfg(feature = "bench")]
+        if !self.calibration.allows_bridge() {
+            raw.overrun = false;
+        }
         #[cfg(feature = "bench")]
         self.drive.fix_angle(free(|cs| FIXED.borrow(cs).get()));
         self.drive.prepare(&raw);
@@ -791,7 +845,12 @@ impl Control {
     #[inline(never)]
     #[link_section = ".text.bench"]
     fn calibrate(&mut self, request: crate::calibration::Request, reply: Option<[u8; 3]>) {
-        let frame = self.calibration.step(Some(request), !self.driver_frame, reply);
+        let frame = self.calibration.step(
+            Some(request),
+            !self.driver_frame,
+            free(|cs| VOIDED.borrow(cs).get()),
+            reply,
+        );
         free(|cs| PROGRESS.borrow(cs).set(self.calibration.progress()));
         self.register_frame = frame.is_some();
         if let Some(frame) = frame {
@@ -931,6 +990,12 @@ fn main_loop(external_clock: bool) -> ! {
         }
         if external_clock {
             receive();
+        }
+        // Once, and only when the bridge is off until power-off.
+        #[cfg(feature = "bench")]
+        if free(|cs| PROGRESS.borrow(cs).get().blocked && VOIDED.borrow(cs).get().is_none()) {
+            let voided = void_record();
+            free(|cs| VOIDED.borrow(cs).set(Some(voided)));
         }
         if now.wrapping_sub(last_status) >= STATUS_CYCLES {
             last_status = now;

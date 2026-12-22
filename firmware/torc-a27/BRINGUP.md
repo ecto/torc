@@ -176,9 +176,15 @@ driving the other way.
 0. The encoder's self-calibration comes before all this, because it shifts the
    angle. Bench build, `torc-bench calibrate`, shaft turned from outside at a steady
    speed, 440 to 720 rpm with the encoder's factory setting. With the gearbox on, turn
-   its output. The bridge stays off until the board is powered off and on. On an
-   MT6835 a person connects the CAL_EN pad to 3.3 V when the tool says so, and takes
-   it off at the end. Do it twice and compare the offsets found in step 2.
+   its output: the tool shows that speed too, from the ratio in `--gear`. The bridge
+   stays off until the board is powered off and on.
+   **MT6835:** with the power off, solder two wires to TP_CAL and TP_CAL3 and lead them
+   to an open switch away from the board. 48 V is 1 mm from the pads, so no clips and no
+   hands on the live board. Close the switch when the tool says so, open it at the end.
+   Remove the wires with the power off: a disturbance on that pin could start it again.
+   Afterwards the board's record is void and it does not start. Write the record file to
+   its flash with the debug probe, go through the steps from 1, and write it again.
+   Do it twice and compare the offsets found in step 2.
 1. Bench build, bridge off. Turn the shaft by hand, forwards as the robot means it.
    Note which way the encoder counts.
 2. **Fixed-angle current, 2 A.** The field turns slowly forwards and back, and the

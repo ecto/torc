@@ -2,6 +2,7 @@
 
 use crate::link::{Ask, Bus, Error, Link, View};
 use std::time::Duration;
+use torc_a27_firmware::calibration::Action;
 use torc_control::mounting::{self, Mounting, Sample};
 use torc_control::record::Record;
 
@@ -83,7 +84,7 @@ pub fn check_angle<B: Bus>(link: &mut Link<B>, record: &mut Record, counts_down:
 pub enum Encoder {
     /// Started through a register.
     Mt6826s,
-    /// Started by a person, who connects CAL_EN to 3.3 V.
+    /// Started by a person, with a switch between CAL_EN and 3.3 V.
     Mt6835,
 }
 
@@ -91,19 +92,20 @@ pub enum Encoder {
 pub enum Moment {
     /// The shaft has to turn at a steady speed between these [rpm].
     Turn(f32, f32),
-    /// From here on the stored mounting is void.
+    /// From here on the stored mounting is void, in the file and in the board's flash.
     Starting,
-    ConnectPin,
+    /// The drive knows, blocks its bridge and has made its own record void.
+    CloseSwitch,
     Running,
     /// Done, but the encoder still stores the result.
     Storing,
 }
 
 /// Look at the encoder's calibration for this long, or until `until` is true.
-fn watch<B: Bus>(link: &mut Link<B>, start: bool, seconds: f32, mut until: impl FnMut(&View) -> bool) -> Result<bool, Error> {
+fn watch<B: Bus>(link: &mut Link<B>, action: Action, seconds: f32, mut until: impl FnMut(&View) -> bool) -> Result<bool, Error> {
     let end = link.now() + Duration::from_secs_f32(seconds);
     while link.now() < end {
-        link.calibrate(start)?;
+        link.calibrate(action)?;
         if until(link.view()) {
             return Ok(true);
         }
@@ -127,7 +129,7 @@ pub fn calibrate<B: Bus>(
     if link.view().state == torc_control::State::Running {
         return refused("the bridge is on");
     }
-    if !watch(link, false, 2.0, |v| v.calibration.status.is_some())? {
+    if !watch(link, Action::Look, 2.0, |v| v.calibration.status.is_some())? {
         return refused("the encoder does not answer");
     }
     let progress = link.view().calibration;
@@ -142,7 +144,7 @@ pub fn calibrate<B: Bus>(
     // Two seconds in a row.
     let mut since = None;
     let mut now = link.now();
-    let steady = watch(link, false, 120.0, |v| {
+    let steady = watch(link, Action::Look, 120.0, |v| {
         now += Duration::from_millis(20);
         let rpm = v.speed.abs() * 60.0 / std::f32::consts::TAU;
         if !(low..=high).contains(&rpm) {
@@ -156,11 +158,20 @@ pub fn calibrate<B: Bus>(
     }
 
     tell(Moment::Starting)?;
-    let start = encoder == Encoder::Mt6826s;
-    if !start {
-        tell(Moment::ConnectPin)?;
+    // Either way the drive makes the record in its own flash void first.
+    let action = match encoder {
+        Encoder::Mt6826s => Action::Start,
+        Encoder::Mt6835 => Action::Announce,
+    };
+    watch(link, action, 2.0, |v| v.calibration.voided.is_some())?;
+    if link.view().calibration.voided != Some(true) {
+        return refused("the board could not make the record in its flash void. Nothing was started");
     }
-    if !watch(link, start, if start { 2.0 } else { 60.0 }, |v| v.calibration.status.is_some_and(|s| s != 0))? {
+    if encoder == Encoder::Mt6835 {
+        tell(Moment::CloseSwitch)?;
+    }
+    let time = if encoder == Encoder::Mt6835 { 60.0 } else { 2.0 };
+    if !watch(link, action, time, |v| v.calibration.status.is_some_and(|s| s != 0))? {
         return refused("the calibration did not start");
     }
     tell(Moment::Running)?;
@@ -169,7 +180,7 @@ pub fn calibrate<B: Bus>(
     // Three times the turns the MT6835 needs, at the slowest speed.
     let mut lost = 0;
     let mut failed = false;
-    let ended = watch(link, start, 3.0 * 64.0 * 60.0 / slowest, |v| {
+    let ended = watch(link, action, 3.0 * 64.0 * 60.0 / slowest, |v| {
         lost = if v.calibration.status.is_none() { lost + 1 } else { 0 };
         failed = v.calibration.status == Some(2);
         failed || lost > 25 || v.calibration.status == Some(3)
@@ -185,6 +196,6 @@ pub fn calibrate<B: Bus>(
     }
     tell(Moment::Storing)?;
     // The data sheet asks for more than 6 s.
-    watch(link, start, 8.0, |_| false)?;
+    watch(link, action, 8.0, |_| false)?;
     Ok(())
 }

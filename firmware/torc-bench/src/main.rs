@@ -66,13 +66,17 @@ mod app {
             amps: f32,
         },
         /// The encoder's self-calibration (bench build). SOMEBODY TURNS THE SHAFT from
-        /// outside, the bridge stays off. Takes back "angle checked".
+        /// outside, the bridge stays off. Takes back "angle checked", in the file and in
+        /// the board's flash.
         Calibrate {
             #[command(flatten)]
             wire: Wire,
             record: PathBuf,
             #[arg(long)]
             encoder: Encoder,
+            /// Motor turns per output turn. 1 if you turn the motor itself
+            #[arg(long, value_parser = gear)]
+            gear: f32,
         },
         /// Make a record for a board with its motor. Sends nothing.
         New {
@@ -98,6 +102,11 @@ mod app {
     enum Encoder {
         Mt6826s,
         Mt6835,
+    }
+
+    fn gear(text: &str) -> Result<f32, String> {
+        let gear = text.parse().map_err(|_| "not a number")?;
+        if (1.0..=1000.0).contains(&gear) { Ok(gear) } else { Err("1 to 1000".into()) }
     }
 
     static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -248,37 +257,49 @@ mod app {
                 done(&path);
                 Ok(())
             }
-            What::Calibrate { wire, record: path, encoder } => {
+            What::Calibrate { wire, record: path, encoder, gear } => {
                 let mut record = file::read(&path)?;
                 same_motor(&record)?;
                 let mut link = open(&wire)?;
                 state(&mut link)?;
-                println!("The bridge stays off until the board is powered off and on. Its angle shifts, so");
-                println!("\"angle checked\" is taken back in {} when it starts.", path.display());
+                println!("The bridge stays off until the board is powered off and on. The angle shifts, so when");
+                println!("it starts, \"angle checked\" is taken back in {} and the record in the", path.display());
+                println!("board's flash becomes void.");
+                if matches!(encoder, Encoder::Mt6835) {
+                    println!("Two wires must already lead from TP_CAL and TP_CAL3 to an open switch away from the");
+                    println!("board, soldered with the power off. No clips and no hands on the live board.");
+                }
                 agree("Calibrate the encoder?")?;
                 let encoder = match encoder {
                     Encoder::Mt6826s => steps::Encoder::Mt6826s,
                     Encoder::Mt6835 => steps::Encoder::Mt6835,
                 };
+                let mut started = false;
                 let result = steps::calibrate(&mut link, encoder, |moment| {
                     match moment {
-                        Moment::Turn(low, high) => println!("Turn the shaft steadily, {low:.0} to {high:.0} rpm at the MOTOR, and keep going."),
+                        Moment::Turn(low, high) => {
+                            println!("Turn the shaft steadily, {low:.0} to {high:.0} rpm at the MOTOR, and keep going.");
+                            println!("With {gear} motor turns per output turn: {:.0} to {:.0} rpm at the OUTPUT.", low / gear, high / gear);
+                        }
                         Moment::Starting => {
                             record.void_angle();
                             file::write(&path, &record, true)?;
-                            println!("\"Angle checked\" is taken back.");
+                            started = true;
+                            println!("\"Angle checked\" is taken back in the file. Now the board's flash.");
                         }
-                        Moment::ConnectPin => println!("Connect the CAL_EN pad to 3.3 V now. Keep turning."),
+                        Moment::CloseSwitch => println!("The board is ready. Close the switch now. Keep turning."),
                         Moment::Running => println!("Calibrating. Keep turning."),
                         Moment::Storing => println!("Done. Wait, the encoder stores the result."),
                     }
                     Ok(())
                 });
                 println!("{}", line(link.view()));
-                result?;
-                println!("Stop the shaft, take CAL_EN off 3.3 V if it was connected, and power the board off and on.");
-                println!("Then find the angle again. The board's flash may still hold the old record.");
-                Ok(())
+                if started && link.view().calibration.voided != Some(false) {
+                    println!("Stop the shaft, open the switch if there is one, and power the board off.");
+                    println!("Its record is void: the board does not start again until {} is in its flash at", path.display());
+                    println!("0x0801F800, written with the debug probe. Then run `angle`, and write the file again.");
+                }
+                result
             }
             What::New { record: path, motor, chip, bus_scale } => {
                 let config = file::parse_motor(&fs::read_to_string(motor)?, bus_scale)?;
