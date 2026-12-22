@@ -32,21 +32,30 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 - U7's cut-offs 6 and 7 are called "latches off" in `../DESIGN-BASIS.md`. **That is only true while VM stays up.** Toggling INP releases U7's latch, and INP comes from VM. After a cut-off VM collapses, INP goes low, RBY charges VM again, INP goes high, and Q7 closes again, after roughly half a second (E).
 - **A fault that is there all the time stays off:** anything below about 1.15k from VM to ground keeps INP low.
 - **A fault that needs voltage or running logic comes back** and is tried again each time. U1 restarts each time too, so the bridge stays off until the drive is armed again.
-- **Decided 2026-12-22: it must stay off.** It is drawn after the simulation of the present circuit. Requirements:
-  1. After cut-off 6, 7 or 8 the input stays open until the 48 V has been gone, or until the robot's power board sends a clear, separate command. Never by itself, and not through a restart of U1.
-  2. It must not trip or lock at a normal plug-in, nor in bus dips when a neighbour starts or brakes. Those get simulated.
-  3. The cause is stored where the power board can read it, as long as the board still has 3.3 V.
-- **Catch with 1 and 3:** with the input open, 3.3 V lasts only as long as the bus capacitors do. After a short on VM it is gone at once, and RBY alone cannot run U6. So a command over CAN reaches the board only if the logic is still alive. Otherwise only switching the 48 V off helps, and the power board sees a silent drive. U7 has two fault outputs (FLT_I, FLT_T), open today, that can tell overcurrent from temperature.
-- **Three ways to release and read it, decision open** (firmware pointed out that U1 is dead in that state):
+- **Decided 2026-12-22: it stays off, and only taking the 48 V away releases it.** No release pin, no extra wire: with the input open U1 has no power, so a command could not reach it. Drawn after the simulation of the present circuit.
 
-  | | Release | Cause readable | Price |
-  |---|---|---|---|
-  | Only by switching the 48 V off | works always | only if U1 managed to write it to flash first (about 0.13 ms, E). Doubtful after a hard short | simplest |
-  | Own wire from the power board | works always | over that wire | one more wire and contact per drive |
-  | **Logic supply from before Q7 (proposed)** | over CAN, and by switching the 48 V off | at leisure: the U7 latch keeps the cause, U1 reads it | QF, U6 and U2's supply pin are then no longer behind U7. That branch needs its own current limit and protection against a reversed supply |
+### What the new latch has to do
 
-  With the third way RBY no longer has to carry U6 at plug-in either. Pins for it, from firmware: PC14 and PC15 for the cause, PB10 with a pull-down for the release. Not PB3 or PB4.
-- **"48 V has been gone" needs a level and a time,** longer than any dip on the bus. Comes from the simulation.
+1. After cut-off 6, 7 or 8 the input stays open **for as long as 48 V is there.** Nothing on the board releases it, and no CAN message.
+2. It holds through short dips. Proposal: keeps its state above 12 V, and for at least 0.1 s below that. Final values from the simulated dips.
+3. It is surely cleared once VBUS48 has fallen below 5 V.
+4. A normal plug-in and bus dips from a neighbour that starts or brakes do not trip it.
+5. **Cause:** the robot sees only a silent drive, and that is enough: "drive gone, input switch probably open". Two test pads on the latch side show overcurrent or temperature to a person with a meter, if that costs no more than a few small parts. No pins on U1.
+
+### For the robot's power board: how to release it
+
+**Provisional off time: at least 45 s, and the port must measure below 5 V before it goes on again** (C, not measured; to be confirmed once the latch is drawn).
+- Worst case is one drive alone on the port: its 26 capacitors empty only through about 38k. That takes about 28 s to 5 V.
+- Capacitors on the port's own side come on top. With 1 mF there it would take about 2 minutes. So the voltage counts, not the time alone. If the port cannot measure it, the time has to be set for its own capacitors.
+- A motor that is turned by hand or by a falling leg keeps the bus up.
+
+**The port feeds several motors, and all of them lose power.** So, in this order:
+1. **A person decides and starts it.** The power board never does this by itself, also not after a timeout or a restart.
+2. The robot sits or hangs in its support, and a person confirms that. Nobody has hands in the joints.
+3. All drives on this port are disabled over CAN and standing still. The silent one cannot answer; that is expected.
+4. Port off. Wait until it is below 5 V and the time above has passed.
+5. Port on. Every drive on it starts disabled and stays so until it gets a new enable command from a person's action. Angle and position are checked again first.
+6. **If the same drive goes silent again: leave the port off and inspect the board.** No third try.
 
 ## Footprints of U1, U3, Y1 and L1
 
