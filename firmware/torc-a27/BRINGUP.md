@@ -157,6 +157,12 @@ does not go into this public repository.
 
 Clamp the motor. Nothing on the shaft. Supply 36 V, limit 1 A.
 
+**Without a gearbox only one small bearing guides the shaft**, and the magnets can
+pull the rotor against the stator. Bridge off, turn it by hand for a full turn. If it
+scrapes, do not power it. Start with low current and low speed, and stop at any
+scraping noise. If it scrapes, test with the gearbox on. The encoder offset has to be
+measured again once the gearbox is on.
+
 **Nothing may feed energy back yet.** A turning rotor holds J x speed² / 2, and the
 bus capacitors take only about 0.06 J between 48 and 55 V (170 µF assumed). So slow
 the motor down by commanding 0 A or by disabling, and let friction stop it.
