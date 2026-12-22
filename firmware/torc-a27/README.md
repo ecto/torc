@@ -72,6 +72,8 @@ peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
 
 ## Before the first power-up
 
+Step by step, on paper only so far: [BRINGUP.md](BRINGUP.md).
+
 - Option bytes: nSWBOOT0 = 0, nBOOT0 = 1, because CAN_RX shares the BOOT0 pin.
   With any other setting the firmware refuses to run and blinks fast.
 - Bench checks: brake FET (Q9) drain voltage with the brake on, encoder CRC start value, sample point and amplifier settling,
