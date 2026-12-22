@@ -148,6 +148,8 @@ bus, tested on its own first, or a pack that may be charged.
 2. Disconnect the supply while braking lightly: braking is reduced, then a fault,
    VM stays below the clamp's level.
 3. Reduced voltage: lower the supply under load through the reduction band.
+4. Pull the supply while motoring, first at low current: the bridge turns off, no
+   gate rises while the voltages collapse, and the board starts cleanly again.
 
 ## 9. Heat
 
