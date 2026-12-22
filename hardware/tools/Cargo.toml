@@ -1,0 +1,26 @@
+# Board tooling for torc hardware revisions. Standalone (not part of the
+# firmware workspace); vcad is pinned to a public muni-works/vcad rev.
+#   cargo run --release --manifest-path hardware/tools/Cargo.toml --bin clean_a27 -- <in> <out>
+#   cargo run --release --manifest-path hardware/tools/Cargo.toml --bin jlc_a27 -- hardware/A27
+[package]
+name = "torc-hardware-tools"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "clean_a27"
+path = "../source/torc_a27_clean.rs"
+
+[[bin]]
+name = "jlc_a27"
+path = "../source/torc_a27_jlc.rs"
+
+[dependencies]
+vcad-ir = { git = "https://github.com/muni-works/vcad", rev = "510680c3d" }
+vcad-ecad-pcb = { git = "https://github.com/muni-works/vcad", rev = "510680c3d" }
+vcad-ecad-symbols = { git = "https://github.com/muni-works/vcad", rev = "510680c3d" }
+serde_json = "1"
+csv = "1"
