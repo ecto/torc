@@ -41,8 +41,8 @@ every change. The ids are free next to those in [PROTOCOL.md](../../PROTOCOL.md)
 
 **0x700 + node: which motor this is.** The serial number from the record, 16
 bytes of text. Byte 0 is the part, 0 to 2, then up to 7 bytes of text, the rest 0.
-All three parts go out together. A drive that starts or restarts sends them at once,
-not at the next full second.
+All three parts go out together. After a start or restart they go as soon as the drive
+joins the bus, not at the next full second.
 
 Faults stay in 0x200 and 0x300. They need names in words too.
 
