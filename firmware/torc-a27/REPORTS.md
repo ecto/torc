@@ -26,7 +26,9 @@ every change. The ids are free next to those in [PROTOCOL.md](../../PROTOCOL.md)
 | 1 | why the position is unknown, see below. 0 if it is known |
 | 2 | the start test step that failed. 0 if none did |
 | 3 | hours since the start test passed, 254 for longer, 255 if it has not passed since the restart |
-| 4-6 | reserved: sent as 0, ignored by the host |
+| 4 | why the processor restarted, the raw flags, see below. 0 if unknown |
+| 5 | restarts since the last power-up, 255 for more. Also counts one that came before CAN was up |
+| 6 | reserved: sent as 0, ignored by the host |
 | 7 | counter, +1 per frame, wraps. Standing still counts as silent |
 
 | Byte 1 | The position is unknown because |
@@ -38,6 +40,30 @@ every change. The ids are free next to those in [PROTOCOL.md](../../PROTOCOL.md)
 | 5 | it does not fit the motor's angle |
 | 6 | it fitted, and no longer agrees with the turns counted since |
 | 7 | it was never calibrated |
+
+**Why it restarted (byte 4).** The top byte of the chip's RCC_CSR, read before the
+flags are cleared, and collected over all restarts until one report has gone out:
+
+| Bit | Restart by |
+|---|---|
+| 128 | wrong low-power mode |
+| 64 | window watchdog, not used |
+| 32 | **watchdog** |
+| 16 | software: the restart the robot ordered |
+| 8 | **power-up or brown-out.** The chip has one flag for both |
+| 4 | reset pin, **or any other cause** |
+| 2 | option bytes loaded |
+| 1 | reserved, sent as 0 |
+
+- **Watchdog only is 32 or 36.** In its normal setting the chip passes its own resets on
+  to the reset pin (RM0440, 7.1.2), so 4 must not count as a second cause. The manual does not say
+  that the flag is then set; reports from other users do. To be checked on the board.
+- **0 is "unknown", never "watchdog only".** Every restart should set at least one flag. No 0x480 at
+  all, as from today's firmware, is unknown too.
+- An ordered restart uses the software reset, so it never looks like a watchdog.
+- **The brown-out level must be raised,** in the option bytes, from the lowest to about 2.8 V, and
+  checked at the start. As delivered, a dip to 2 V would leave no flag.
+- **USB is not reported:** no pin of the board sees its 5 V. A person has to check.
 
 **0x700 + node: which motor this is.** The serial number from the record, 16
 bytes of text. Byte 0 is the part, 0 to 2, then up to 7 bytes of text, the rest 0.
