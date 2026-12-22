@@ -51,6 +51,9 @@ A wrong encoder offset or direction, swapped phases and a stuck encoder are foun
 by comparing the motor's voltage with the measured angle and speed. That needs a
 turning motor. What it cannot see: [NOTES.md](NOTES.md).
 
+How a drive that needs attention reaches a person by its joint's name, planned:
+[REPORTS.md](REPORTS.md).
+
 The brake does not work for about 1.5 s after any reset, power-on included. The
 chip cannot know how hot the brake resistors are, so it assumes the worst and
 lets them cool first. A high bus in that time is not braked.

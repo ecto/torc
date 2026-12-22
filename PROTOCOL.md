@@ -160,6 +160,8 @@ Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 | 0x300 + node | drive → host | Motion | 100 Hz | in firmware |
 | 0x380 + node | drive → host | Endurance | 10 Hz | **specified, not in firmware yet** |
 | 0x400 + node | host → drive | Setup | before arming | **specified, not in firmware yet** |
+| 0x480 + node | drive → host | Condition | 1 Hz and at changes | **proposed**, see `firmware/torc-a27/REPORTS.md` |
+| 0x700 + node | drive → host | Identity | 1 Hz | **proposed**, same page |
 
 The bytes of Command, Status and Motion are described in
 `firmware/torc-a27/src/can.rs`.
