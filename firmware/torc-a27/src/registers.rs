@@ -28,6 +28,28 @@ pub fn brake_compare(duty: f32) -> u16 {
     (duty.clamp(0.0, 1.0) * BRAKE_PERIOD_CYCLES as f32) as u16
 }
 
+/// Core cycles for one bit of the status LED: 1.25 µs.
+pub const LED_BIT_CYCLES: u16 = (CORE_HZ / 800_000) as u16;
+/// How long the data line is high for a 0 and for a 1: 0.3 and 0.7 µs. Fits both
+/// parts the board lists for D6: SK6805 (0.2 to 0.4, 0.6 to 1.0) and
+/// XL-1515RGBC-WS2812B (below 0.47, 0.58 to 1.0).
+const LED_HIGH_CYCLES: [u16; 2] = [(CORE_HZ / 10_000_000 * 3) as u16, (CORE_HZ / 10_000_000 * 7) as u16];
+
+/// Compare values that send one colour: green, red, blue, high bit first, then
+/// low for good. The LED takes the colour once the line has been low for 0.2 ms.
+pub type LedBits = [u16; 25];
+
+pub const fn led_bits(red: u8, green: u8, blue: u8) -> LedBits {
+    let colour = (green as u32) << 16 | (red as u32) << 8 | blue as u32;
+    let mut bits = [0; 25];
+    let mut n = 0;
+    while n < 24 {
+        bits[n] = LED_HIGH_CYCLES[(colour >> (23 - n) & 1) as usize];
+        n += 1;
+    }
+    bits
+}
+
 /// Phase current at which the comparators trip the break [A]. Between the
 /// software trip (67 A) and the end of the amplifiers' range (70 A).
 pub const COMPARATOR_AMPS: f32 = 69.0;
@@ -199,6 +221,30 @@ mod tests {
         assert_eq!(brake_compare(f32::NAN), 0);
         // Above the reload value, so fully on has no gap.
         assert_eq!(brake_compare(1.0) as u32, BRAKE_PERIOD_CYCLES);
+    }
+
+    /// Decode the pulses with the limits of both LED datasheets.
+    #[test]
+    fn led_pulses_fit_both_parts() {
+        let us = |cycles: u16| cycles as f32 / (CORE_HZ as f32 / 1e6);
+        assert!((us(LED_BIT_CYCLES) - 1.25).abs() < 1e-3);
+        for colour in [[0, 0, 0], [255, 255, 255], [0x81, 0x42, 0x18]] {
+            let [red, green, blue] = colour;
+            let bits = led_bits(red, green, blue);
+            let mut sent = 0u32;
+            for &high in &bits[..24] {
+                let (high, low) = (us(high), us(LED_BIT_CYCLES - high));
+                let one = high > 0.5;
+                if one {
+                    assert!((0.6..=1.0).contains(&high) && low >= 0.4);
+                } else {
+                    assert!((0.2..=0.4).contains(&high) && low >= 0.8);
+                }
+                sent = sent << 1 | one as u32;
+            }
+            assert_eq!(sent, u32::from_be_bytes([0, green, red, blue]));
+            assert_eq!(bits[24], 0, "the line must end low");
+        }
     }
 
     /// Bit positions from RM 29.6.20, not from the register crate.

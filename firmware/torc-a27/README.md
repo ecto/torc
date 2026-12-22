@@ -55,11 +55,21 @@ lets them cool first. A high bus in that time is not braked.
 One interrupt per 24 kHz period, started by the ADC trigger at the counter's
 peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
 
+## Status LED
+
+| D6 | Meaning |
+|---|---|
+| Blinking blue, about once a second | Running, no faults |
+| Steady yellow | A fault, or stuck in start-up |
+| Blinking yellow, about once a second | No motor configured, bridge timer never started |
+| Blinking yellow, about 10 times a second | Wrong option bytes, refuses to run |
+| Dark | No firmware, or no 5 V: the debug port's 3.3 V does not power the LED |
+| Steady blue | The firmware has stopped. The LED keeps its last colour |
+
 ## Before the first power-up
 
 - Option bytes: nSWBOOT0 = 0, nBOOT0 = 1, because CAN_RX shares the BOOT0 pin.
-  With any other setting the firmware refuses to run and blinks fast (about 10
-  times a second; about once a second means no motor is configured).
+  With any other setting the firmware refuses to run and blinks fast.
 - Bench checks: brake FET (Q9) drain voltage with the brake on, encoder CRC start value, sample point and amplifier settling,
   comparator noise with no filter, interrupt length (sent in the 0x300 CAN
   message), watchdog time, driver SPI rise time.
