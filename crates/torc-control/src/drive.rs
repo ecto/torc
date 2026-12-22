@@ -1,6 +1,7 @@
 //! The drive: state machine, protection and the once-per-period tick.
 
 use crate::a27::{self, DT};
+use crate::angle::AngleCheck;
 use crate::brake::Brake;
 use crate::config::{Config, ConfigError};
 use crate::current::{highest, reconstruct, CurrentLoop, RotorState};
@@ -183,6 +184,7 @@ pub struct Drive {
 
     rotor: Rotor,
     current: CurrentLoop,
+    angle: AngleCheck,
     brake: Brake,
 
     /// Duties in force while the current inputs were sampled.
@@ -241,6 +243,7 @@ impl Drive {
                 DT,
             ),
             current: CurrentLoop::new(config.motor, config.current_bandwidth, DT),
+            angle: AngleCheck::default(),
             brake: Brake::default(),
             applied: None,
             zero: [a27::CURRENT_ZERO_COUNTS; 3],
@@ -338,11 +341,14 @@ impl Drive {
                 self.seen_disabled |= !command.enable;
                 // Above the clear level the bus may be on its clamp, where
                 // switching a FET could exceed the FETs' rating.
-                let allowed = self.hold == 0 && self.v_bus < self.config.limits.bus_over_clear;
+                let allowed = self.hold == 0
+                    && self.v_bus < self.config.limits.bus_over_clear
+                    && !self.too_fast();
                 if command.enable && self.seen_disabled && new_command && allowed {
                     self.state = State::Running;
                     self.i_q_ref = 0.0;
                     self.current.reset();
+                    self.angle.reset();
                 }
             }
             State::Running if !command.enable => self.state = State::Ready,
@@ -395,6 +401,13 @@ impl Drive {
             .battery
             .is_some_and(|b| (a27::bus_voltage(b) - self.v_bus).abs() > INPUT_MATCH);
         self.input_open = count(self.input_open, apart);
+
+        // About the period before. Here, because the encoder is still answering
+        // and the time is free.
+        if self.state == State::Running {
+            let omega = self.rotor.electrical_speed();
+            self.angle.update(&self.foc, &self.config.motor, omega, self.v_bus, DT);
+        }
 
         let t = raw.temperature as f32;
         if self.temperature_counts < 0.0 {
@@ -542,6 +555,8 @@ impl Drive {
         let running = self.state == State::Running;
         check(Fault::CommandTimeout, running && self.command_age > limits.command_timeout);
         check(Fault::BadNumber, !raw.command.i_q.is_finite());
+        check(Fault::OverSpeed, running && self.too_fast());
+        check(Fault::WrongAngle, running && self.angle.wrong());
 
         if let Some(duty) = self.applied {
             let skip = highest(duty);
@@ -567,6 +582,12 @@ impl Drive {
         // `max` would hide a NaN, so test each current for being inside.
         let inside = |i: f32| (-trip..=trip).contains(&i);
         !(inside(a) && inside(b) && inside(a + b)) || counts.into_iter().any(a27::current_saturated)
+    }
+
+    /// Written so that a NaN is too fast.
+    fn too_fast(&self) -> bool {
+        let trip = self.config.speed_trip;
+        !(-trip..trip).contains(&self.rotor.speed())
     }
 
     fn phase_currents(&self, raw: &RawInputs, duty: [f32; 3]) -> [f32; 3] {

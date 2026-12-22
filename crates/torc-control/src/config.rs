@@ -15,6 +15,8 @@ pub struct Config {
     pub current_bandwidth: f32,
     /// Largest change of the current reference [A/s].
     pub current_slew: f32,
+    /// Mechanical speed that turns the bridge off [rad/s].
+    pub speed_trip: f32,
     pub limits: Limits,
 }
 
@@ -88,6 +90,7 @@ pub enum ConfigError {
     Current,
     Bus,
     Temperature,
+    Speed,
 }
 
 impl Config {
@@ -141,6 +144,13 @@ impl Config {
 
         if !(l.temperature.0 < l.temperature.1 && l.temperature.1 <= 125.0) {
             return Err(ConfigError::Temperature);
+        }
+
+        // Turned off at this speed, the motor must not charge the bus through
+        // the FETs' diodes up to the overvoltage fault.
+        let line_volts = 1.732_050_8 * m.flux_linkage * m.pole_pairs as f32 * self.speed_trip;
+        if !(self.speed_trip > 0.0 && line_volts < l.bus_over) {
+            return Err(ConfigError::Speed);
         }
         Ok(())
     }

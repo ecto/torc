@@ -107,3 +107,32 @@ Proposed, not built: brake to a stop within the current and bus limits, then hol
 all low sides on below a speed set per motor, so that a loaded joint sinks slowly
 instead of falling. If the encoder is lost too, coast. This damps a joint; it does
 not hold it. Holding needs a mechanical brake or a position loop.
+
+## A motor that does not turn the way it is driven
+
+Simulated with a made-up motor (0.01 Wb, 7 pole pairs, 1e-3 kg m², no load) and
+a speed limit of 450 rad/s. Tests: `crates/torc-control/tests/drive.rs`.
+
+| Error | What happens | Bridge off after | Highest speed |
+|---|---|---|---|
+| Offset 180° off, 5 A | runs the wrong way | 43 ms | 18 rad/s |
+| Offset 180° off, 20 A | runs the wrong way | 15 ms | 29 rad/s |
+| Offset 180° off, 60 A | runs the wrong way | 10 ms | 57 rad/s |
+| Offset 180° off, 1 A | friction holds it at 10 rad/s | **never** | 10 rad/s |
+| Encoder reversed, or two phases swapped | swings about one spot | **never, while nothing turns it** | 40 rad/s at 60 A |
+| The same, load turns it at 30 or 200 rad/s | | about 2 ms | |
+| Encoder reversed and phases swapped | works, but forwards is backwards | at the speed limit | limit + 2 % |
+| Encoder frozen at 30 to 400 rad/s | | 0.5 to 7 ms | no gain |
+| Encoder jumps 43° electrical or more at 200 rad/s | | within 20 ms | |
+
+- **At standstill a wrong angle is invisible**, and a locked motor looks like a
+  joint that is held still. The check on the bench, with current along a fixed
+  angle, has to find it before the motor is used.
+- Errors below about 29° electrical are never reported. The torque is then at
+  most 13 % low. Below 90° it keeps its direction, so the motor cannot run away.
+- At low speed the magnets' voltage drowns in what dead time and a hot winding
+  explain. This motor shows a half-turn error from about 14 rad/s.
+- A real motor that is up to 40 % higher in resistance, 30 % off in inductance and
+  25 % off in flux is not reported, with full current steps in both directions.
+- The speed limit must be low enough that a motor switched off at that speed does
+  not charge the bus up to the overvoltage fault. Other limits are rejected.

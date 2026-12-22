@@ -24,6 +24,7 @@ pub const fn example() -> Config {
         encoder_reversed: false,
         current_bandwidth: 3000.0,
         current_slew: 20_000.0,
+        speed_trip: 400.0,
         limits: Limits::a27_12s(),
     }
 }

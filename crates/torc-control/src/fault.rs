@@ -33,11 +33,16 @@ pub enum Fault {
     InputOpen = 14,
     /// Too many faults in a row stopped a running bridge. Only power-off clears it.
     LockedOut = 15,
+    /// The motor turned faster than its limit.
+    OverSpeed = 16,
+    /// The motor's voltage does not fit the measured angle: encoder offset or
+    /// direction wrong, phases swapped, or the reading is stuck.
+    WrongAngle = 17,
 }
 
 /// A set of faults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Faults(pub u16);
+pub struct Faults(pub u32);
 
 impl Faults {
     pub const NONE: Faults = Faults(0);
