@@ -37,14 +37,14 @@ Added because number 9 opens the input while the motor may still be braking into
 | Step | Must happen | Otherwise |
 |---|---|---|
 | 1. ENABLE low, wait 2 ms until U2 sleeps. Try to release the latch | **it stays tripped** (LATn low): UC4 reads the sleeping amplifiers as a trip | UC4 has no supply, or its outputs are open: do not start |
-| 2. ENABLE high, wait for U2, release the latch. Then the six phase steps, see below | LATn goes high; **low in each of the six steps** | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
+| 2. ENABLE high, wait for U2, release the latch. Then the six phase steps and the two sum steps, see below | LATn goes high; **low in each of the eight steps** | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
 | 3. PA4 as output, high for 10 us (3.3 V stands for 82 V) | **LATn goes low** | trip 15 is dead: do not start |
 | 4. PA4 back to analog, wait 0.2 ms, lock the pins **and read the lock back**, release the latch. All this before the bridge is enabled for the first time. **If a trip was remembered from before the restart, release only on the clear command** | LATn goes high, voltage reading is normal | do not start |
 
 Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Every failed step blocks the drive, and CAN names the step. A failure while running is noticed only at the next test.
 
 - **After a cleared fault without a restart** U2 is woken again, and only steps 1 and 2 are repeated. That is enough: 3 needs PA4 unlocked.
-- **The lock** works once for all of port A and once for port B. Firmware locks the current inputs PA0-PA3, PA4 and PA8-PA10, then PB0, PB5, PB6, ENABLE and PB13-PB15.
+- **The lock** works once for all of port A and once for port B. Firmware locks the current inputs PA0-PA3, PA4 and PA8-PA10, then PB0, PB5, PB6, PB10, ENABLE and PB13-PB15.
 - **What the lock does not stop:** PA4 is also the output of DAC1, which can drive it even while locked as analog. Firmware never uses DAC1 and leaves its clock off. A reset of port A inside U1 removes the lock too. So it takes two mistakes instead of one.
 
 **What the start test does NOT show:**
@@ -54,12 +54,14 @@ Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Every failed step 
 | Overvoltage, 15 | yes | |
 | Low-side trip, 4 | only that **at least one** of its three channels works: they share one output | bench tests 6 and 9 |
 | Phase trip, 1, the main overcurrent protection | yes, each of the six channels by itself | the exact level: bench test 4 |
-| **Sum trip, 2** | **NO. Bench only, never tested at start** | bench test 9 |
-| **Freeze detector, 3** | **NO. Bench only, never tested at start** | bench test 9 |
+| Sum trip, 2 | yes, both directions, **but only that it is alive:** the test signal equals about 41 A, the trip is at 8 A | the level: bench test 15 |
+| **Freeze detector, 3** | **NO. Bench only, never tested at start** | bench test 16 |
 
-**So "start test passed" does not mean everything works.** A sum trip or freeze detector that dies later stays hidden, also over many starts.
+**So "start test passed" does not mean everything works.** A freeze detector that dies later stays hidden, also over many starts.
 
-**How the phase channels are tested (drawn 2026-12-22, agreed with firmware, not built):** ROA-ROC are 1k, COA-COC 220 pF, and the sum resistors RS2-RS4 sit on the amplifier side. After step 2, before the ADC and control loop start, U1 drives PA0, PA1 and PB0 one at a time to 3.3 V and to 0 V for 10 us, against at most 1.7 mA from the amplifier. Each time LATn must go low, then the latch is released again. A pin driven by mistake trips instead of blinding. Cost: 0.22 us more delay to the trip, about 0.3 A more at turn-off. **To be simulated:** how far the ADC's sampling charge moves the comparator inputs (firmware estimates 20 mV).
+**How the phase and sum channels are tested (drawn 2026-12-22, agreed with firmware, not built):** ROA-ROC are 1k, COA-COC 220 pF, and the sum resistors RS2-RS4 sit on the amplifier side. After step 2, before the ADC and control loop start, U1 drives PA0, PA1 and PB0 one at a time to 3.3 V and to 0 V for 10 us, against at most 1.7 mA from the amplifier. Each time LATn must go low, then the latch is released again. **Then the sum:** PB10 high for 10 us, LATn low, release; PB10 low for 10 us, LATn low, release. It moves SUM by 0.41 V through RST. PB10 goes back to analog and is locked with port B. If a step fails, the drive does not start, and CAN names the step. A pin driven by mistake trips instead of blinding. Cost: 0.22 us more delay to the trip, about 0.3 A more at turn-off. **To be simulated:** how far the ADC's sampling charge moves the comparator inputs (firmware estimates 20 mV).
+
+**Firmware's own sum check, planned, not built:** firmware adds up the three measured currents and turns the bridge off after three bad periods in a row, about 125 us. It does not work if the processor hangs. Its limit is set on the bench.
 
 **Rule (coordinator, 2026-12-22): without this start test, no motor runs on this board outside the bench.** As long as firmware does not have it, trips 4 and 15 count as unproven, because a dead one looks exactly like a working one.
 - It counts as built only when test 14 in `../PHASE-SENSING.md` is passed: UC4 made dead on purpose, and the board refuses to start.
@@ -86,7 +88,7 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 - The robot is the only one that triggers the restart. A refused or missed request changes nothing in the drive except the message.
 - "Unproven" stays until a test is passed. Nobody can click it away.
 - If the test then fails, the drive stays off and names the step that failed. That is why the robot must already be sitting.
-- "Passed" means only what the table above lists. It says nothing about the sum trip and the freeze detector.
+- "Passed" means only what the table above lists. It says nothing about the freeze detector.
 - The time counts from the last passed test. A restart for another reason runs the test too and starts the count again.
 - Two separate status bits, "start test due" and "trips unproven". 24 and 48 h are agreed with firmware and the robot's side. The time counts from the last test that really ran and passed.
 
@@ -163,11 +165,11 @@ Hard shorts at the bridge, resistive faults below about 20 A, phase to ground be
 
 ## KiCad's electrical check (10.0.9, all severities)
 
-Repeated after the latest changes: 355 messages, no new kind; the added ones are one per part and the open pads. KiCad's own netlist has the same 816 connections as `netlist.csv`.
+Repeated after the latest changes: 356 messages, no new kind; the added ones are one per part and the open pads. KiCad's own netlist has the same 819 connections as `netlist.csv`.
 
 | Count | Message | Verdict |
 |---|---|---|
-| 303 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
+| 304 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
 | 44 | footprint not found | 23 `OPEN:` on purpose; 21 are KiCad standard footprints my scratch setup did not list, checked separately. Four more were missing for real at first (U1, U3, Y1, L1) and are drawn now, see below |
 | 7 | power input not driven: U2.3, U2.4, U4.3, U5.1, U7.20, D6.2, D6.4 | no fault. These rails arrive through a FET, a diode, a coil or a pad, which KiCad does not count as a source. Traced by hand |
 | 1 | tri-state and open-collector joined: MISO | intended: U2 and U3 share MISO, each has its own chip select, R2 pulls up |

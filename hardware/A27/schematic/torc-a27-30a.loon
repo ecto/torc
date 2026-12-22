@@ -172,6 +172,9 @@
   [r "RL4" "2.00k 0.1%" 11 19 "V3" "SHI"] [r "RL5" "205R 0.1%" 11 20 "SHI" "SLO"] [r "RL6" "2.00k 0.1%" 11 21 "SLO" "GND"]
   [r "RL7" "8.06k 0.1%" 11 22 "V3" "LTH"] [r "RL8" "1.96k 0.1%" 11 23 "LTH" "GND"]
   [r "RS2" "10k 0.1%" 12 12 "OA" "SUM"] [r "RS3" "10k 0.1%" 12 13 "OB" "SUM"] [r "RS4" "10k 0.1%" 12 14 "OC" "SUM"]
+  ; RST: in the start test U1 pushes SUM by 0.41 V up and down, the sum trip is at 0.08 V. Otherwise PB10 is analog.
+  ; LAYOUT: RST sits right at UC2, so that only its PB10 side is long. SUM itself stays short.
+  [r "RST" "10k 1%" 13 8 "SUMT" "SUM"]
   [r "RTR1" "3.92k 1%" 12 15 "V3" "TREF"] [r "RTR2" "10.0k 1%" 12 16 "TREF" "GND"] [r "RPT" "4.7k" 12 17 "V3" "TRIPn"]
   [r "RTA" "22.6k 1%" 12 18 "AH" "TA"] [c "CTA" "2.2n C0G" 12 19 "TA" "GND"] [r "RDA" "150R" 12 20 "TA" "TDA"] [d "DTA" si d323 12 21 "AH" "TDA"]
   [r "RTB" "22.6k 1%" 13 18 "BH" "TB"] [c "CTB" "2.2n C0G" 13 19 "TB" "GND"] [r "RDB" "150R" 13 20 "TB" "TDB"] [d "DTB" si d323 13 21 "BH" "TDB"]
@@ -195,7 +198,7 @@
   ; ---------- 7. Controller, encoder, CAN, USB ----------
   [ic "U1" "STM32G431C" "STM32G431CBT6" "Muni:A30_LQFP48_ST" 7 25 #[
     #["1" "V3"] #["2" "LATn"] #["3" "JCS"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
-    #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["23" "GND"] #["24" "V3"]
+    #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["22" "SUMT"] #["23" "GND"] #["24" "V3"]
     #["25" "ENABLE"] #["26" "nFAULT"] #["27" "CL"] #["28" "BL"] #["29" "AL"] #["30" "CH"] #["31" "BH"] #["32" "AH"] #["33" "USB_DM"] #["34" "USB_DP"] #["35" "GND"] #["36" "V3"]
     #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["40" "JCLK"] #["41" "JDO"] #["42" "TRIP_ARM"] #["43" "TRIP_CLK"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
   [c "C8" "100n" 8 22 "V3" "GND"] [c "C9" "100n" 8 23 "V3" "GND"] [c "C10" "100n" 8 24 "V3" "GND"] [c "C11" "1u" 8 25 "V3" "GND"]

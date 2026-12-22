@@ -33,6 +33,15 @@ Small resistors and capacitors (0603, 0805) are standard values and not listed.
 
 **Added when the schematic was drawn (2026-12-22), now in the fit check, not looked up at LCSC:** DZE 5.1 V Zener (MMSZ5231B) and DZFG 10 V Zener (MMSZ5240B), both SOD-123; REN3, RLFA-C, CLFA-C, RSLA-C, RCK, RARM, CD_ULAT (0603); CFG (0805). U3, C1 and R18 were known but missing there; U3 and C1 sit on the back. **R36 is not drawn:** it was the damping resistor of one bus capacitor on the old board, and all 26 now sit directly on VM. **DN0-DN3 are now BAS321 (200 V, SOD-323), not BAS416:** that one is rated 85 V, and the input can reach about 88 V. Leakage and stock still to be checked.
 
+## Rules for the final layout, from the schematic (2026-12-22)
+
+- **RST (10k) sits right at UC2.** Only its PB10 side may be long; SUM itself stays short. (Coordinator's condition.)
+- **COA-COC (220 pF) sit at U1 and the comparators,** not at the amplifiers. They take the ADC's sampling charge.
+- **CVF sits at U2's supply pin.**
+- UJ and RJS, RJC, RJD sit at the joint sensor's pads. No 60 V from the cable may run on into the board.
+- Not in the fit check yet, places found for each on the free area of the present placement: RE7, DE6, RE8, RE9, RVF, CVF, ROV1, ROV2, DJ, RJ, RJS, RJC, RJD, UJ and five pads. RST not tried yet, it is one 0603. The places near their neighbours still have to be found.
+- Not looked up at LCSC yet: the 22 ohm 2512 surge resistor, 47 ohm 0.5 W 1206, 22k 0.25 W 0805, USBLC6-4SC6 in ST's own version.
+
 ## What this changes
 
 1. **Encoder:** the MT6835 was in stock earlier and shows 0 now. The MT6826S has the same pin list, the same field range (30-1,000 mT), and the same speed limit. It has 15 bits instead of 21, and +/-0.1 degree instead of +/-0.07 after self-calibration (typical). **Firmware confirmed from the data sheets that one driver reads both.** No real part has been tried.

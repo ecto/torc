@@ -93,11 +93,12 @@ for (const i of [0, 1, 2]) {
 }
 fail(tripped(zero, [mid / lowGain, mid / lowGain, mid / lowGain], zero).length === 3, "U2 asleep: expected all three low-side trips");
 
-// start test: each phase channel must trip on its own when U1 drives its line, and the amplifier must not be overloaded
-([["IA", V3, "UC1.16"], ["IA", 0, "UC1.15"], ["IB", V3, "UC1.14"], ["IB", 0, "UC1.13"], ["IC", V3, "UC2.16"], ["IC", 0, "UC2.15"]] as [string, number, string][]).forEach(([net, to, want]) => {
+const sumPull = mid * (ohms("RS2") / 3) / (ohms("RS2") / 3 + ohms("RST")); // PB10 at 3.3 V or 0 V, through RST
+// start test: each phase and sum channel must trip on its own when U1 drives its line, and the amplifier must not be overloaded
+([["IA", V3, "UC1.16"], ["IA", 0, "UC1.15"], ["IB", V3, "UC1.14"], ["IB", 0, "UC1.13"], ["IC", V3, "UC2.16"], ["IC", 0, "UC2.15"], ["SUM", mid + sumPull, "UC2.14"], ["SUM", mid - sumPull, "UC2.13"]] as [string, number, string][]).forEach(([net, to, want]) => {
   const got = tripped(zero, zero, zero, 50.4, { [net]: to }).join();
-  fail(got === want, `start test: ${net} at ${to} V trips ${got || "nothing"}, not ${want}`);
-  fail(Object.keys(netOf).some(k => k.startsWith("U1.") && netOf[k] === net), `${net} does not reach U1`);
+  fail(got === want, `start test: ${net} at ${to.toFixed(2)} V trips ${got || "nothing"}, not ${want}`);
+  fail(Object.keys(netOf).some(k => k.startsWith("U1.") && netOf[k] === (net === "SUM" ? "SUMT" : net)), `${net} does not reach U1`);
 });
 for (const l of ["A", "B", "C"]) fail(ohms(`RO${l}`) >= 500, `RO${l}: U1 cannot push ${l} against the amplifier`);
 // 1.7 %: 3.3 V +/-1.5 %, resistors. 59.3 V is the highest level of a working system.
@@ -130,7 +131,7 @@ wired("DJ", "JVA", "BUS5"); wired("RJ", "JVA", "JV"); wired("RJS", "JCSX", "JCS"
 for (const [net, pins] of [["JCSX", "JPS.1 RJS.1"], ["JCLKX", "JPC.1 RJC.1"], ["JDOX", "JPD.1 RJD.1"], ["JV", "JP5.1 RJ.2"], ["JCS", "RJS.2 U1.3 UJ.1"], ["JCLK", "RJC.2 U1.40 UJ.3"], ["JDO", "RJD.2 U1.41 UJ.4"]])
   fail([...(nets[net] ?? [])].sort().join(" ") === pins, `${net} connects ${nets[net]}, expected ${pins}`);
 wired("RVF", "VM", "VMF"); wired("QF", "VFB", "VF", "VMF"); wired("CVF", "VF", "GND"); wired("R6", "VM", "BUS_MID"); wired("R7", "BUS_MID", "BUS_MON"); wired("R8", "BUS_MON", "GND");
-wired("RS2", "OA", "SUM"); wired("RS3", "OB", "SUM"); wired("RS4", "OC", "SUM");
+wired("RS2", "OA", "SUM"); wired("RS3", "OB", "SUM"); wired("RS4", "OC", "SUM"); wired("RST", "SUMT", "SUM");
 wired("RS1", "VBUS48", "VBUSF"); wired("RISCP", "VBUS48", "ISCP"); wired("RSET", "VBUS48", "CSP");
 
 // ---- against the fit check: same parts, except the listed ones
