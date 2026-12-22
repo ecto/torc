@@ -82,8 +82,9 @@ Unchanged lines (stock fine at qty 100): C3, C5/C6/C11, C12/C25/C26, C34, C36 (B
 
 The XT30PW(2+2)-M lands on A27 are the mirror image of the part, so **the connector cannot be fitted on the top side**, where the board file, CPL and quote all put it. **A26 has the same fault. A25 is wrong the other way round:** its connectors are assigned to the rear, but its holes fit the part only on the top.
 
-- **Evidence:** the Amass drawing, LCSC's land for the part and nerv's footprint all agree with each other, and both A27 lands are the opposite hand. Every IC on A25-A27, including A25's rear-side U8, has the right hand for its side in the same check, and so do A23's top-side J4 and J5. The drawing does not say which side it is viewed from, so also lay a real connector on a 1:1 print before ordering.
-- **Fix (not implemented):** top side, same body position, lands identical to nerv's (1 VBUS, 2 GND, 3 CAN_H, 4 CAN_L).
+- **Evidence:** the Amass drawing, LCSC's land for the part and nerv's footprint all agree with each other, and both A27 lands are the opposite hand. Every IC on A25-A27, including A25's rear-side U8, has the right hand for its side in the same check, and so do A23's top-side J4 and J5. The view is settled: Amass's front view (looking into the plug, pins down, signals on the right), its product photo and LCSC's 3D model all give the same hand, and none of those depends on how the hole drawing is viewed. **Order checklist: lay a real connector on a 1:1 print.**
+- **Polarity:** the plug's power cavity is chamfered at the signal end. KiCad's XT30 footprints mark the chamfered end -, so + is the pin farthest from the signals. With the corrected lands that is pin 1 (VBUS48) on J4 and J5, and on nerv.
+- **Fix (approved for the final route, not implemented):** top side, same body position, lands identical to nerv's (1 VBUS, 2 GND, 3 CAN_H, 4 CAN_L).
 
 | | Centre | 1 VBUS48 | 2 GND | 3 CAN_H | 4 CAN_L |
 |---|---|---|---|---|---|
@@ -106,7 +107,7 @@ Calculated for the proposed board (two 5.0SMDJ54A, 60 V follower, U7 on a floati
 - **Bridge:** firmware faults at 56 V and will not arm, so the motor does not run on a 14S pack.
 - **Brake overheating:** the firmware budget is the only limit. Full on, each 220 Ohm, 2 W resistor takes 15.7 W at 58.8 V and lasts about half a second. The hardware watchdog covers a hung MCU: reset releases PB6 and R40 turns Q9 off. **Nothing covers Q9 failing short.**
 - **Proposed firmware fix:** with the bridge off, stop the brake once the bus has stayed above 53 V for two full energy budgets, and re-enable it only below 53 V. A bus that stays high with the bridge off is a supply, not regen.
-- **Proposed hardware fix for a supply above 60 V:** cut the input off near 62 V. The clamps protect VM, so opening the input during regen is then acceptable. The floating-ground U7 cannot do this. The TPS48111 fallback can, but only with an added voltage detector on its INP pin: it has **no overvoltage pin**. The TPS48110 has one (within 2 %), but LCSC stock is 14.
+- **Proposed hardware fix for a supply above 60 V:** cut the input off near 62 V. The clamps protect VM, so opening the input during regen is then acceptable. Either controller needs an added voltage detector for this: on EN for the floating-ground U7, on INP for the TPS48111, which has **no overvoltage pin**. Neither is simulated yet. The TPS48110 has one (within 2 %), but LCSC stock is 14.
 - **Without that cut-off:** bench supplies must be set to 50.4 V or less and current-limited.
 
 ### OPEN: plug-in protection
