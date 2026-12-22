@@ -60,12 +60,16 @@ Gone through part by part from the drawn circuit and the data sheets. **Nothing 
 
 **Silent only because of a watchdog restart: the clamps stay, if all of this holds** (audit). Otherwise it is an event:
 
-- The watchdog is the only reset cause. A power-up or brown-out flag next to it makes it an event.
+- The watchdog is the only reset cause. A power-up or brown-out flag next to it makes it an event (U1 has one flag for both). The reset pin's flag does not count, because U1 passes its own resets on to that pin. No report, or 0, means unknown, and that is an event.
+- **U1's brown-out level is set to the highest (BOR level 4), and firmware has checked it at start.** As delivered it only reacts below about 1.7 V, so a dip of V3 to 2 V would look like a clean watchdog restart.
+  - It resets at 2.76 to 2.86 V falling and lets go at 2.85 to 2.95 V rising ([ST's sheet](https://www.st.com/resource/en/datasheet/stm32g431cb.pdf), table 19).
+  - V3 in normal use is at least about 3.2 V (C): U5 gives 3.25 V at the bottom of its range ([TI's sheet](https://www.ti.com/lit/gpn/tlv757p)), less about 10 mV at 150 mA and 50 mV allowed for ripple and load steps (E). That leaves about 0.3 V.
+  - Not measured. Fast dips while the bridge switches show only on the bench: the long run in `../PHASE-SENSING.md` allows no dip below 3.0 V and no reset, **and has to run with this level set.**
 - Neither nerv nor another drive on that port saw overcurrent or low voltage around that moment. A clamp can short for a few milliseconds and burn open while U1 lives on its capacitors, hangs, and then reports a clean watchdog restart. If nobody can look it up, it is an event.
-- No USB plugged in. It keeps U1 supplied when VM is gone.
+- No USB plugged in. It keeps U1 supplied when VM is gone. The board cannot tell, so a person has to check.
 - It is the first one on this drive since its last service. **After a second one the drive is out until the cause is found.** That is about the firmware, not the clamps.
 
-**Not usable yet:** the present firmware reports "watchdog" whenever that flag is set, even with a brown-out flag next to it. Until it reports the other causes too, every such restart is an event. This decides only about the clamps, not what the robot does while a drive is silent.
+**Not usable yet:** the present firmware reports "watchdog" whenever that flag is set, even with a brown-out flag next to it. The format for all causes is planned (draft PR #24), not built. Until it is, every such restart is an event. Firmware also stops itself through the watchdog on purpose, after an internal error or when its clock fails; that looks the same and counts the same. This decides only about the clamps, not what the robot does while a drive is silent.
 
 ### Testing each clamp on the board (accepted by audit with its fallback, not tried)
 
