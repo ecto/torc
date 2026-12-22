@@ -11,8 +11,9 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 
 ## Basis for all current figures
 
-- 12S pack, 50.4 V full. Motor inductance at least 240 uH per phase, back-EMF up to the full pack voltage.
-- **A motor below 240 uH per phase is not covered (C, 2026-12-22).** Current grows faster while a phase is hidden. Growth after the trip is about 8.9 A x 240 uH / L, so the turn-off current is about 42.7 A plus that. Against the 59 A limit with 26 capacitors, L must stay above about 130 uH with no margin, 160 uH with 3 A. To be simulated before routing. Ways to allow less: sensing in the phase wires (hidden time gone, 2-4 us), or 48 kHz PWM (about half the growth). Neither is decided.
+- 12S pack, 50.4 V full. Back-EMF up to the full pack voltage.
+- **Limit of this board: the motor needs at least 240 uH per phase, hot and at the trip current.** Data sheet values are usually small-signal and higher.
+- **A motor below 240 uH per phase is not covered (C, 2026-12-22).** Current grows faster while a phase is hidden. Growth after the trip is about 8.9 A x 240 uH / L, so the turn-off current is about 42.7 A plus that. Against the 59 A limit with 26 capacitors, L must stay above about 130 uH with no margin, 160 uH with 3 A. To be simulated before routing. Ways to allow less: sensing in the phase wires (hidden time gone, 2-4 us), or 48 kHz PWM (about half the growth). Neither is decided; compared in `PHASE-SENSING.md`.
 - **Bus capacitors 35 % below their data sheet curve** (C): 10 % tolerance, 22 % X7S temperature change and about 7 % ageing, all at worst.
 - Current-sense error 4 % + 0.5 A (E).
 - **The limit:** U2's drain-sense pin allows 2 V/us. If the bridge opens under current, the motor current charges the bus capacitors, so the current at turn-off sets the rate. With fourteen 10 uF parts the limit is about 33 A (S: 34 A passes, 36 A fails).
