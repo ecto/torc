@@ -24,12 +24,14 @@ Paper only. **Nothing was ordered or put in a cart.** Stock and prices are LCSC'
 | DCI | 12 V Zener LBZT52C12T1G | C12747 | 29,180 | 0.03 | SOD-123 | own | BZT52 types from several makers |
 | QT | MMBT3904 | C374995 | 21,093 | 0.01 | SOT-23 | KiCad | MMBT3904X C5156716, 33,150 |
 | QNF | BSS138 | C5190146 | 30,750 | 0.02 | SOT-23 | KiCad | 2N7002 C5224215, but it needs more gate voltage |
-| DT, DN, DW | BAS416 | C7502719 | 662,700 | 0.01 | SOD-323, 2.7 x 0.45 | KiCad | BAS416 Nexperia C89953, 2,061 |
+| DT, DW | BAS416 | C7502719 | 662,700 | 0.01 | SOD-323, 2.7 x 0.45 | KiCad | BAS416 Nexperia C89953, 2,061 |
 | RBY, RW5 | **2.0k** 2 W surge, SR2512FK-7W2KL | C876851 | 3,315 | 0.16 | 2512 | own | none found at 2.2k or 2.0k with stock |
 | RW1 | 10k 1 W, 25121WF1002T4E | C270956 | 5,130 | 0.06 | 2512 | own | none with stock |
 | U3 | MT6835GT-STD-R | C2932578 | **0** | 3.56 | TSSOP-16 | own | **MT6826SGT, same 16 pins**, C49257134 1,251 and C27636731 236, $2.39 |
 
 Small resistors and capacitors (0603, 0805) are standard values and not listed.
+
+**Added when the schematic was drawn (2026-12-22), not in the fit check yet, not looked up at LCSC:** DZE 5.1 V Zener (MMSZ5231B) and DZFG 10 V Zener (MMSZ5240B), both SOD-123; REN3, RLFA-C, CLFA-C, CD_ULAT (0603); CFG (0805). U3, C1 and R18 were known but missing there; U3 and C1 sit on the back. **R36 is not drawn:** it was the damping resistor of one bus capacitor on the old board, and all 26 now sit directly on VM. **DN0-DN3 are now BAS321 (200 V, SOD-323), not BAS416:** that one is rated 85 V, and the input can reach about 88 V. Leakage and stock still to be checked.
 
 ## What this changes
 

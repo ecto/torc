@@ -1,0 +1,223 @@
+; torc A27, 30 A version, with phase-wire current sensing. SCHEMATIC ONLY.  DO NOT FABRICATE, ORDER OR POWER.
+; This file is the source. Do not hand-edit torc-a27-30a.kicad_sch or netlist.csv: change this file, then run
+;   node check.ts        (needs vcad; see the top of check.ts)
+; Reasons and limits: ../DESIGN-BASIS.md and ../PHASE-SENSING.md. Pins and their names: symbols.ts.
+; Open, on purpose: motor pads (PH_*), power and CAN pads, LED part (D6), overvoltage hysteresis, final placement.
+; A footprint that starts with OPEN: is not drawn or not checked yet.
+
+[let r6 "Muni:A1_0603_C5"]
+[let c8 "Muni:A1_0805_C2"]
+[let c12 "Muni:A1_1210_trial"]
+[let r25 "Muni:A26_2512"]
+[let sh "Muni:A27_SHUNT2512_KELVIN"]
+[let fet "Muni:A1_TDSON8_merged_trial_Q1"]
+[let sod "Muni:A24_SOD123"]
+[let d323 "Diode_SMD:D_SOD-323"]
+[let smc "Diode_SMD:D_SMC"]
+[let sot "Package_TO_SOT_SMD:SOT-23"]
+[let so14 "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"]
+[let rte "OPEN:Texas_RTE_WQFN-16"]
+[let pwr "OPEN:PowerPad"]
+[let ntc "NTC 10k"]
+[let bus "10u 100V X7S CL32Y106KCV6PNE"]
+[let si "BAS416"]
+[let fetv "BSC040N10NS5"]
+
+; col, row: drawing grid, 40.64 x 10.16 mm
+[let sym [fn [ref kind v f col row] [EcadSymbol ref [str "torc30:" kind] v f [* 40.64 [+ col 0.5]] [* 10.16 [+ row 1]] 0]]]
+[let two [fn [kind ref v f col row a b] #[[sym ref kind v f col row] [EcadConn a [str ref ".1"]] [EcadConn b [str ref ".2"]]]]]
+[let r [fn [ref v col row a b] [two "R" ref v r6 col row a b]]]
+[let c [fn [ref v col row a b] [two "C" ref v r6 col row a b]]]
+; diode: first net is the cathode, second the anode
+[let d [fn [ref v f col row k a] [two "D" ref v f col row k a]]]
+[let ic [fn [ref kind v f col row pins] [concat #[[sym ref kind v f col row]] [map [fn [p] [EcadConn [nth p 1] [str ref "." [nth p 0]]]] pins]]]]
+[let pad [fn [ref v f col row net] #[[sym ref "PAD" v f col row] [EcadConn net [str ref ".1"]]]]]
+[let tp [fn [ref col row net] [pad ref net "Muni:A24_TP15" col row net]]]
+[let mos [fn [ref v f col row s g dr] [ic ref "NFET8" v f col row #[#["1" s] #["2" s] #["3" s] #["4" g] #["5" dr]]]]]
+; kelvin shunt: 1 and 3 on side a, 2 and 4 on side b
+[let shunt [fn [ref v col row a b ka kb] [ic ref "SHUNT4" v sh col row #[#["1" a] #["2" b] #["3" ka] #["4" kb]]]]]
+
+#[
+
+  ; ---------- 1. Bus input. Current path: VBUS48 - RS1 - VBUSF - Q7 - PSRC - Q8 - VM ----------
+  [pad "IN+" "supply +" pwr 0 0 "VBUS48"] [pad "IN-" "supply -" pwr 0 1 "GND"]
+  [pad "OUT+" "feed-through +" pwr 0 2 "VBUS48"] [pad "OUT-" "feed-through -" pwr 0 3 "GND"]
+  [pad "CH1" "CAN_H in" pwr 0 4 "CAN_H"] [pad "CL1" "CAN_L in" pwr 0 5 "CAN_L"]
+  [pad "CH2" "CAN_H out" pwr 0 6 "CAN_H"] [pad "CL2" "CAN_L out" pwr 0 7 "CAN_L"]
+  [d "DBUS" "5.0SMDJ54A" smc 1 0 "VBUS48" "GND"]
+  [two "R" "RSN" "10R 0805" "Muni:A1_0805_C20" 1 1 "VBUS48" "SNUB"]
+  [c "CSN" "22n 100V C0G" 1 2 "SNUB" "GND"]
+  [two "R" "RS1" "1m 3W 2512" r25 1 3 "VBUS48" "VBUSF"]
+  [mos "Q7" fetv "Muni:A24_TDSON8_R180" 1 5 "PSRC" "PGATE" "VBUSF"]
+  [mos "Q8" fetv fet 1 7 "PSRC" "PGATE" "VM"]
+  ; ISCP and CS+ both start at the supply side of RS1. ISCP at the other side would switch the short-circuit cut-off away.
+  [ic "U7" "TPS48111" "TPS48111LQDGXRQ1" "OPEN:TI_DGX0019" 2 2 #[
+    #["1" "ENX"] #["2" "GND"] #["3" "INP"] #["6" "GND"] #["7" "GND"] #["8" "IWRN"] #["9" "TMR"] #["10" "DIOD"]
+    #["12" "BST"] #["13" "PSRC"] #["14" "PGATE"] #["15" "PUX"] #["17" "VBUSF"] #["18" "CSP"] #["19" "ISCP"] #["20" "VSX"]]]
+  [r "RISCP" "2.1k" 3 0 "VBUS48" "ISCP"] [r "RSET" "100R" 3 1 "VBUS48" "CSP"] [r "RVS" "100R" 3 2 "VBUS48" "VSX"]
+  [two "C" "CVS" "1u 100V" "Muni:A1_0805_C20" 3 3 "VSX" "GND"]
+  [r "RPU" "150k" 3 4 "PUX" "PGATE"] [c "CBST" "220n 25V" 3 5 "BST" "PSRC"]
+  [r "RIWRN" "53.6k" 3 6 "IWRN" "GND"] [c "CTMR" "330n" 3 7 "TMR" "GND"] [r "RTMR" "100k" 3 8 "TMR" "GND"]
+  [r "R18" "47k" 4 0 "PGATE" "PDV"] [c "C35" "100n 100V" 4 1 "PDV" "GND"]
+  [d "DZG" "MMSZ5245B 15V" sod 4 2 "PGATE" "PSRC"]
+  ; not BAS416: that one is rated 85 V, and this rail can reach about 88 V
+  [d "DN0" "BAS321 200V" d323 4 3 "VSX" "GND"] [d "DN1" "BAS321 200V" d323 4 4 "CSP" "GND"] [d "DN2" "BAS321 200V" d323 4 5 "VBUSF" "GND"] [d "DN3" "BAS321 200V" d323 4 6 "ISCP" "GND"]
+  ; board temperature cut-off: MMBT3904 as a diode, 150 C
+  [ic "QT" "NPN" "MMBT3904" sot 4 7 #[#["1" "DIOD"] #["2" "GND"] #["3" "DIOD"]]]
+  ; EN/UVLO: on at about 14 V. UOV pulls ENK to about 1.25 V at 60.1-63.3 V, so EN sees 0.63 V, below its 1.10 V.
+  ; DZE keeps ENK below UOV's 6 V limit. UOV alone could not pull EN or INP low enough. NO hysteresis yet: open item 2.
+  [r "REN1" "100k" 5 0 "VBUS48" "ENK"] [r "REN2" "10k" 5 1 "ENX" "GND"] [r "REN3" "10k" 5 2 "ENK" "ENX"]
+  [d "DZE" "MMSZ5231B 5.1V" sod 5 3 "ENK" "GND"]
+  [ic "UOV" "TLV431" "TLV431BIDBZR" sot 5 4 #[#["1" "OV"] #["2" "ENK"] #["3" "GND"]]]
+  [r "R28" "100k 0.1%" 5 6 "VBUS48" "OV"] [r "R29" "2.05k 0.1%" 5 7 "OV" "GND"] [c "COV" "10n" 5 8 "OV" "GND"]
+  ; plug-in: RBY charges VM; INP lets Q7 on once VM passes 18-24 V, off below 17-23 V
+  [two "R" "RBY" "2.0k 2W surge 2512" r25 6 0 "VBUS48" "VM"]
+  [d "DZI" "MMSZ5245B 15V" sod 6 1 "VM" "ZI"] [r "RI1" "100k" 6 2 "ZI" "INP"] [r "RI2" "36k" 6 3 "INP" "GND"]
+  [d "DCI" "LBZT52C12 12V" sod 6 4 "INP" "GND"]
+  [r "RE6" "100k" 6 5 "INP" "EN6"] [c "CE6" "470n 25V" 6 6 "EN6" "GND"]
+  ; battery-side reading, 1/25
+  [r "R37" "120k 0.1%" 6 7 "VBUS48" "VBAT_MID"] [r "R38" "120k 0.1%" 6 8 "VBAT_MID" "VBAT_MON"]
+  [r "R39" "10k 0.1%" 6 9 "VBAT_MON" "GND"] [c "C48" "100n" 6 10 "VBAT_MON" "GND"]
+
+  ; ---------- 2. Bus capacitors and clamp. All 26 stay until the ripple simulation is in ----------
+  [two "C" "B1" bus c12 7 0 "VM" "GND"] [two "C" "B2" bus c12 7 1 "VM" "GND"] [two "C" "B3" bus c12 7 2 "VM" "GND"]
+  [two "C" "B4" bus c12 7 3 "VM" "GND"] [two "C" "B5" bus c12 7 4 "VM" "GND"] [two "C" "B6" bus c12 7 5 "VM" "GND"]
+  [two "C" "B7" bus c12 7 6 "VM" "GND"] [two "C" "B8" bus c12 7 7 "VM" "GND"] [two "C" "B9" bus c12 7 8 "VM" "GND"]
+  [two "C" "B10" bus c12 8 0 "VM" "GND"] [two "C" "B11" bus c12 8 1 "VM" "GND"] [two "C" "B12" bus c12 8 2 "VM" "GND"]
+  [two "C" "B13" bus c12 8 3 "VM" "GND"] [two "C" "B14" bus c12 8 4 "VM" "GND"] [two "C" "B15" bus c12 8 5 "VM" "GND"]
+  [two "C" "B16" bus c12 8 6 "VM" "GND"] [two "C" "B17" bus c12 8 7 "VM" "GND"] [two "C" "B18" bus c12 8 8 "VM" "GND"]
+  [two "C" "B19" bus c12 9 0 "VM" "GND"] [two "C" "B20" bus c12 9 1 "VM" "GND"] [two "C" "B21" bus c12 9 2 "VM" "GND"]
+  [two "C" "B22" bus c12 9 3 "VM" "GND"] [two "C" "B23" bus c12 9 4 "VM" "GND"] [two "C" "B24" bus c12 9 5 "VM" "GND"]
+  [two "C" "B25" bus c12 9 6 "VM" "GND"] [two "C" "B26" bus c12 9 7 "VM" "GND"]
+  [d "DVM" "5.0SMDJ54A" smc 9 8 "VM" "GND"]
+  [r "R6" "120k 0.1%" 7 9 "VM" "BUS_MID"] [r "R7" "120k 0.1%" 8 9 "BUS_MID" "BUS_MON"]
+  [r "R8" "10k 0.1%" 7 10 "BUS_MON" "GND"] [c "C14" "2.2n" 8 10 "BUS_MON" "GND"]
+
+  ; ---------- 3. Supplies: 60 V follower (VF) - 5 V - 3.3 V ----------
+  ; VF stays below about 60 V because U6 allows 70 V and U2's VM pin 80 V. DZFG protects QF's gate when VM collapses.
+  [ic "QF" "NFET3" "FDN86246" sot 10 0 #[#["1" "VFB"] #["2" "VF"] #["3" "VM"]]]
+  [two "R" "RF" "10k 0805" "Muni:A1_0805_C20" 10 2 "VM" "VFB"] [d "DZF" "LMSZ5264B 60V" sod 10 3 "VFB" "GND"]
+  [d "DZFG" "MMSZ5240B 10V" sod 10 4 "VFB" "VF"] [two "C" "CFG" "100n 100V" "Muni:A1_0805_C20" 10 5 "VFB" "GND"]
+  [two "C" "CF" "1u 100V" "Muni:A1_0805_C20" 10 6 "VF" "GND"]
+  [ic "U6" "LMR51606" "LMR51606YDBVR" "Muni:A24_SOT23_6" 11 0 #[#["1" "BUCK_CB"] #["2" "GND"] #["3" "BUCK_FB"] #["4" "EN6"] #["5" "VF"] #["6" "BUCK_SW"]]]
+  [two "C" "C38" "2.2u 100V" c12 11 2 "VF" "GND"] [two "L" "L1" "10u FNR4030S100MT" "Muni:A27_FNR4030" 11 3 "BUCK_SW" "BUS5"]
+  [c "C37" "100n" 11 4 "BUCK_CB" "BUCK_SW"] [two "C" "C36" "10u 25V" c8 11 5 "BUS5" "GND"] [c "C40" "100n" 11 6 "BUS5" "GND"]
+  [r "R23" "118k" 11 7 "BUS5" "BUCK_FB"] [r "R24" "22.1k" 11 8 "BUCK_FB" "GND"]
+  [d "D2" "MBR0540" sod 12 0 "OR5" "USB5"] [d "D3" "MBR0540" sod 12 1 "OR5" "BUS5"]
+  ; DPR: 3.3 V from a debug probe with the bus off must not leave U5's input behind
+  [d "DPR" "MBR0540" sod 12 2 "OR5" "V3"]
+  [ic "U5" "TLV757" "TLV75733PDBVR" "Muni:A1_SOT23-5_trial_U5" 12 3 #[#["1" "OR5"] #["2" "GND"] #["3" "OR5"] #["5" "V3"]]]
+  [two "C" "C25" "4.7u" c8 12 5 "OR5" "GND"] [two "C" "C26" "4.7u" c8 12 6 "V3" "GND"]
+
+  ; ---------- 4. Gate driver. SOx go only to the low-side comparators, through RLF/CLF. U2 gain 20 ----------
+  [ic "U2" "DRV8353S" "DRV8353SRTAR" "Muni:A1_WQFN40_trial_U2" 1 13 #[
+    #["1" "CPL"] #["2" "CPH"] #["3" "VF"] #["4" "VM"] #["5" "VCP"] #["6" "GHA"] #["7" "U"] #["8" "GLA"] #["9" "SPA"] #["10" "SNA"]
+    #["11" "SNB"] #["12" "SPB"] #["13" "GLB"] #["14" "V"] #["15" "GHB"] #["16" "GHC"] #["17" "W"] #["18" "GLC"] #["19" "SPC"] #["20" "SNC"]
+    #["21" "SOC"] #["22" "SOB"] #["23" "SOA"] #["24" "V3"] #["25" "GND"] #["26" "nFAULT"] #["27" "MISO"] #["28" "MOSI"] #["29" "SCK"] #["30" "DRV_CS"]
+    #["31" "ENABLE"] #["32" "AHg"] #["33" "ALg"] #["34" "BHg"] #["35" "BLg"] #["36" "CHg"] #["37" "CLg"] #["38" "DVDD"] #["39" "GND"] #["40" "VGLS"] #["41" "GND"]]]
+  [two "C" "C2" "47n 100V" c8 0 11 "CPL" "CPH"] [two "C" "C3" "1u 25V" c8 0 12 "VCP" "VM"] [two "C" "C4" "100n 100V" c8 0 13 "VF" "GND"]
+  [c "C5" "1u 25V" 0 14 "VGLS" "GND"] [c "C6" "1u 10V" 0 15 "DVDD" "GND"] [c "C7" "100n" 0 16 "V3" "GND"]
+  [r "R1" "10k" 0 17 "V3" "nFAULT"] [r "R2" "4.7k" 0 18 "V3" "MISO"] [r "R3" "10k" 0 19 "ENABLE" "GND"] [r "R4" "10k" 0 20 "V3" "DRV_CS"]
+
+  ; ---------- 5. Bridge. Phase current: Q source - U - RPA - MU - motor. INA241 IN+ on the bridge side ----------
+  [mos "Q1" fetv fet 3 11 "U" "GHA" "VM"] [mos "Q2" fetv fet 3 13 "SA" "GLA" "U"] [shunt "R20" "1m 3W" 3 15 "SA" "GND" "SPA" "SNA"]
+  [mos "Q3" fetv fet 4 11 "V" "GHB" "VM"] [mos "Q4" fetv fet 4 13 "SB" "GLB" "V"] [shunt "R21" "1m 3W" 4 15 "SB" "GND" "SPB" "SNB"]
+  [mos "Q5" fetv fet 5 11 "W" "GHC" "VM"] [mos "Q6" fetv fet 5 13 "SC" "GLC" "W"] [shunt "R22" "1m 3W" 5 15 "SC" "GND" "SPC" "SNC"]
+  [two "C" "C20" "100n 100V" "Muni:A1_0805_C20" 3 16.5 "VM" "GND"] [two "C" "C21" "100n 100V" "Muni:A1_0805_C20" 4 16.5 "VM" "GND"] [two "C" "C22" "100n 100V" "Muni:A1_0805_C20" 5 16.5 "VM" "GND"]
+  [shunt "RPA" "3m 3W" 6 12 "U" "MU" "KPA" "KNA"] [shunt "RPB" "3m 3W" 6 14 "V" "MV" "KPB" "KNB"] [shunt "RPC" "3m 3W" 6 16 "W" "MW" "KPC" "KNC"]
+  [pad "PH_U" "motor U" pwr 6 18 "MU"] [pad "PH_V" "motor V" pwr 6 19 "MV"] [pad "PH_W" "motor W" pwr 6 20 "MW"]
+  ; INA241B1 or INA241A1, same pads. 30 mV/A, 1.65 V at zero, output rises for current into the motor
+  [ic "UPA" "INA241" "INA241B1IDDFR" "Muni:A24_SOT23_8_DDF" 7 12 #[#["1" "KNA"] #["2" "GND"] #["3" "GND"] #["4" "GND"] #["5" "OA"] #["6" "V3"] #["7" "V3"] #["8" "KPA"]]]
+  [ic "UPB" "INA241" "INA241B1IDDFR" "Muni:A24_SOT23_8_DDF" 7 14 #[#["1" "KNB"] #["2" "GND"] #["3" "GND"] #["4" "GND"] #["5" "OB"] #["6" "V3"] #["7" "V3"] #["8" "KPB"]]]
+  [ic "UPC" "INA241" "INA241B1IDDFR" "Muni:A24_SOT23_8_DDF" 7 16 #[#["1" "KNC"] #["2" "GND"] #["3" "GND"] #["4" "GND"] #["5" "OC"] #["6" "V3"] #["7" "V3"] #["8" "KPC"]]]
+  [c "CD_UPA" "100n" 7 18 "V3" "GND"] [c "CD_UPB" "100n" 7 19 "V3" "GND"] [c "CD_UPC" "100n" 7 20 "V3" "GND"]
+  ; filter places, empty at first: 0 ohm and no capacitor. The bench sets them, at most 1 us
+  [r "ROA" "0R (filter place)" 8 12 "OA" "IA"] [c "COA" "DNP (filter place, C0G)" 8 13 "IA" "GND"]
+  [r "ROB" "0R (filter place)" 8 14 "OB" "IB"] [c "COB" "DNP (filter place, C0G)" 8 15 "IB" "GND"]
+  [r "ROC" "0R (filter place)" 8 16 "OC" "IC"] [c "COC" "DNP (filter place, C0G)" 8 17 "IC" "GND"]
+  [r "RLFA" "220R" 9 12 "SOA" "LA"] [c "CLFA" "1n C0G" 9 13 "LA" "GND"]
+  [r "RLFB" "220R" 9 14 "SOB" "LB"] [c "CLFB" "1n C0G" 9 15 "LB" "GND"]
+  [r "RLFC" "220R" 9 16 "SOC" "LC"] [c "CLFC" "1n C0G" 9 17 "LC" "GND"]
+
+  ; ---------- 6. Hardware cut-off. Every comparator is open drain and pulls TRIPn low ----------
+  ; upper limit: IN+ = HI, IN- = signal. Lower limit: IN+ = signal, IN- = LO.
+  [ic "UC1" "TLV9024" "TLV9024RTER" rte 10 12 #[#["1" "V3"] #["12" "GND"] #["17" "GND"]
+    #["4" "HI"] #["2" "IA"] #["16" "TRIPn"]   #["6" "IA"] #["5" "LO"] #["15" "TRIPn"]
+    #["8" "HI"] #["7" "IB"] #["14" "TRIPn"]   #["11" "IB"] #["9" "LO"] #["13" "TRIPn"]]]
+  [ic "UC2" "TLV9024" "TLV9024RTER" rte 10 15 #[#["1" "V3"] #["12" "GND"] #["17" "GND"]
+    #["4" "HI"] #["2" "IC"] #["16" "TRIPn"]   #["6" "IC"] #["5" "LO"] #["15" "TRIPn"]
+    #["8" "SHI"] #["7" "SUM"] #["14" "TRIPn"] #["11" "SUM"] #["9" "SLO"] #["13" "TRIPn"]]]
+  ; freeze detector: a high-side input that stays high for 45-71 us
+  [ic "UC3" "TLV9024" "TLV9024RTER" rte 10 18 #[#["1" "V3"] #["12" "GND"] #["17" "GND"]
+    #["4" "TREF"] #["2" "TA"] #["16" "TRIPn"] #["6" "TREF"] #["5" "TB"] #["15" "TRIPn"]
+    #["8" "TREF"] #["7" "TC"] #["14" "TRIPn"] #["11" "V3"] #["9" "GND"]]]
+  ; low-side cut-off for shorts before the phase sensor. Current from the bridge to ground pulls SOx DOWN
+  ; (DRV8353 equation 3), so this one trips BELOW LTH: 0.646 V = 50 A at 1 mOhm and gain 20.
+  [ic "UC4" "TLV9024" "TLV9024RTER" rte 10 21 #[#["1" "V3"] #["12" "GND"] #["17" "GND"]
+    #["4" "LA"] #["2" "LTH"] #["16" "TRIPn"]  #["6" "LB"] #["5" "LTH"] #["15" "TRIPn"]
+    #["8" "LC"] #["7" "LTH"] #["14" "TRIPn"]  #["11" "V3"] #["9" "GND"]]]
+  [c "CD_UC1" "100n" 11 12 "V3" "GND"] [c "CD_UC2" "100n" 11 13 "V3" "GND"] [c "CD_UC3" "100n" 11 14 "V3" "GND"] [c "CD_UC4" "100n" 11 15 "V3" "GND"]
+  [r "RL1" "2.00k 0.1%" 11 16 "V3" "HI"] [r "RL2" "7.32k 0.1%" 11 17 "HI" "LO"] [r "RL3" "2.00k 0.1%" 11 18 "LO" "GND"]
+  [r "RL4" "2.00k 0.1%" 11 19 "V3" "SHI"] [r "RL5" "205R 0.1%" 11 20 "SHI" "SLO"] [r "RL6" "2.00k 0.1%" 11 21 "SLO" "GND"]
+  [r "RL7" "8.06k 0.1%" 11 22 "V3" "LTH"] [r "RL8" "1.96k 0.1%" 11 23 "LTH" "GND"]
+  [r "RS2" "10k 0.1%" 12 12 "IA" "SUM"] [r "RS3" "10k 0.1%" 12 13 "IB" "SUM"] [r "RS4" "10k 0.1%" 12 14 "IC" "SUM"]
+  [r "RTR1" "3.92k 1%" 12 15 "V3" "TREF"] [r "RTR2" "10.0k 1%" 12 16 "TREF" "GND"] [r "RPT" "4.7k" 12 17 "V3" "TRIPn"]
+  [r "RTA" "22.6k 1%" 12 18 "AH" "TA"] [c "CTA" "2.2n C0G" 12 19 "TA" "GND"] [r "RDA" "150R" 12 20 "TA" "TDA"] [d "DTA" si d323 12 21 "AH" "TDA"]
+  [r "RTB" "22.6k 1%" 13 18 "BH" "TB"] [c "CTB" "2.2n C0G" 13 19 "TB" "GND"] [r "RDB" "150R" 13 20 "TB" "TDB"] [d "DTB" si d323 13 21 "BH" "TDB"]
+  [r "RTC" "22.6k 1%" 13 12 "CH" "TC"] [c "CTC" "2.2n C0G" 13 13 "TC" "GND"] [r "RDC" "150R" 13 14 "TC" "TDC"] [d "DTC" si d323 13 15 "CH" "TDC"]
+
+  ; Latch. TRIPn low clears it: LATn low = tripped, gates off. ENABLE low sets it back, once TRIPn is high again.
+  ; With U2 asleep its SOx sit near 0 V, UC4 sees that as a trip, so every wake-up ends latched. Firmware has to give
+  ; one ENABLE reset pulse (5-40 us low, U2's tRST) after the wake time. U2 keeps its registers through that.
+  [ic "ULAT" "LVC1G74" "SN74LVC1G74DCUR" "Package_SO:VSSOP-8_2.3x2mm_P0.5mm" 1 23 #[#["1" "GND"] #["2" "GND"] #["3" "LATp"] #["4" "GND"] #["5" "LATn"] #["6" "TRIPn"] #["7" "ENABLE"] #["8" "V3"]]]
+  [c "CD_ULAT" "100n" 0 23 "V3" "GND"]
+  [ic "QNF" "NFET3" "BSS138" sot 1 25 #[#["1" "LATp"] #["2" "GND"] #["3" "nFAULT"]]]
+  [ic "UG1" "LVC08" "SN74LVC08APWR" so14 2 23 #[#["7" "GND"] #["14" "V3"]
+    #["1" "AH"] #["2" "LATn"] #["3" "AHg"] #["4" "BH"] #["5" "LATn"] #["6" "BHg"] #["9" "CH"] #["10" "LATn"] #["8" "CHg"] #["12" "GND"] #["13" "GND"]]]
+  [ic "UG2" "LVC08" "SN74LVC08APWR" so14 3 23 #[#["7" "GND"] #["14" "V3"]
+    #["1" "AL"] #["2" "LATn"] #["3" "ALg"] #["4" "BL"] #["5" "LATn"] #["6" "BLg"] #["9" "CL"] #["10" "LATn"] #["8" "CLg"] #["12" "GND"] #["13" "GND"]]]
+  [c "CD_UG1" "100n" 2 25.5 "V3" "GND"] [c "CD_UG2" "100n" 3 25.5 "V3" "GND"]
+  [r "RPAH" "10k" 4 22 "AH" "GND"] [r "RPBH" "10k" 4 23 "BH" "GND"] [r "RPCH" "10k" 4 24 "CH" "GND"]
+  [r "RPAL" "10k" 4 25 "AL" "GND"] [r "RPBL" "10k" 5 25 "BL" "GND"] [r "RPCL" "10k" 5 24 "CL" "GND"]
+
+  ; ---------- 7. Controller, encoder, CAN, USB ----------
+  [ic "U1" "STM32G431C" "STM32G431CBT6" "Muni:A27_LQFP48" 7 25 #[
+    #["1" "V3"] #["2" "LATn"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
+    #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["23" "GND"] #["24" "V3"]
+    #["25" "ENABLE"] #["26" "nFAULT"] #["27" "CL"] #["28" "BL"] #["29" "AL"] #["30" "CH"] #["31" "BH"] #["32" "AH"] #["33" "USB_DM"] #["34" "USB_DP"] #["35" "GND"] #["36" "V3"]
+    #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
+  [c "C8" "100n" 8 22 "V3" "GND"] [c "C9" "100n" 8 23 "V3" "GND"] [c "C10" "100n" 8 24 "V3" "GND"] [c "C11" "1u" 8 25 "V3" "GND"]
+  [two "C" "C12" "4.7u" c8 8 26 "V3" "GND"] [c "C13" "100n" 8 27 "NRST" "GND"]
+  [ic "Y1" "OSC4" "SX3M25.000B10G40TNN 25MHz" "Muni:A27_OSC3225" 9 22 #[#["1" "V3"] #["2" "GND"] #["3" "OSC_IN"] #["4" "V3"]]]
+  [c "C47" "100n" 9 24 "V3" "GND"]
+  [r "R9" "10k" 9 25 "V3" "TEMP"] [r "R10" ntc 9 26 "TEMP" "GND"]
+  [ic "U3" "MT6826S" "MT6826SGT or MT6835GT" "Muni:A27_TSSOP16" 1 28 #[#["4" "CAL_EN"] #["5" "MISO"] #["6" "MOSI"] #["7" "SCK"] #["8" "ENC_CS"] #["9" "V3"] #["12" "GND"]]]
+  [c "C1" "100n" 0 28 "V3" "GND"] [r "R5" "10k" 0 29 "V3" "ENC_CS"]
+  [r "RCAL" "10k" 2 28 "CAL_EN" "GND"] [r "RCS" "1k" 2 29 "V3" "CAL3"]
+  [pad "TP_CAL" "CAL_EN" "Muni:A24_TP15" 2 30 "CAL_EN"] [pad "TP_CAL3" "3.3 V through 1k" "Muni:A24_TP15" 2 31 "CAL3"]
+  [ic "U4" "TJA1051T3" "TJA1051T/3/1J" "Muni:A27_SOIC8" 3 28 #[#["1" "CAN_TX"] #["2" "GND"] #["3" "BUS5"] #["4" "CAN_RX"] #["5" "V3"] #["6" "CAN_L"] #["7" "CAN_H"] #["8" "GND"]]]
+  [c "C24" "100n" 3 30 "BUS5" "GND"] [r "R15" "10k" 3 31 "CAN_RX" "GND"]
+  [r "R12" "120R" 4 28 "CAN_H" "TERM_R"] [r "JP1" "0R DNP (CAN end)" 4 29 "TERM_R" "CAN_L"]
+  [ic "J6" "USB_C16" "USB4110-GF-A" "Muni:A27_USB4110" 5 28 #[#["1" "GND"] #["2" "USB5"] #["4" "CC1"] #["5" "USB_DM"] #["6" "USB_DP"] #["7" "USB_DM"] #["8" "USB_DP"]
+    #["10" "CC2"] #["11" "USB5"] #["12" "GND"] #["13" "GND"] #["14" "GND"] #["15" "GND"] #["16" "GND"]]]
+  [ic "D5" "USBLC6" "USBLC6-2SC6" "Muni:A24_SOT23_6_ST" 6 28 #[#["1" "USB_DM"] #["2" "GND"] #["3" "USB_DP"] #["4" "USB_DP"] #["5" "USB5"] #["6" "USB_DM"]]]
+  [r "R13" "5.1k" 6 30 "CC1" "GND"] [r "R14" "5.1k" 6 31 "CC2" "GND"]
+  ; D6: pins as drawn for the SK6805 land. Part not settled, see open item 12
+  [ic "D6" "RGB4" "OPEN: XL-1515RGBC-WS2812B" "Muni:A24_SK6805_EC15" 7 30 #[#["1" "LED"] #["2" "LED5"] #["4" "GND"]]]
+  [c "C39" "100n" 8 30 "LED5" "GND"] [d "D7" "MBR0540" sod 8 31 "LED5" "OR5"]
+
+  ; ---------- 8. Temperature sensor in the motor, 10k NTC. Survives a winding touching either wire ----------
+  [pad "WT1" "motor NTC" pwr 10 25 "WT"] [pad "WG1" "motor NTC return" pwr 10 26 "WG"]
+  [two "R" "RW1" "10k 1W 2512" r25 10 27 "V3" "WT"] [r "RW2" "47k" 11 25 "WT" "WC"] [c "CW" "22n" 11 26 "WC" "GND"]
+  [d "DW1" si d323 11 27 "V3" "WC"] [d "DW2" si d323 11 28 "WC" "GND"]
+  [r "RW3" "10k" 12 25 "WC" "MTEMP"] [r "RW4" "68k 1%" 12 26 "MTEMP" "GND"] [two "R" "RW5" "2.0k 2W 2512" r25 12 27 "WG" "GND"]
+
+  ; ---------- 9. Test pads ----------
+  [tp "TP_VBUS48" 0 33 "VBUS48"] [tp "TP_VM" 1 33 "VM"] [tp "TP_VF" 2 33 "VF"] [tp "TP_VGLS" 3 33 "VGLS"] [tp "TP_BUS5" 4 33 "BUS5"] [tp "TP_OR5" 5 33 "OR5"] [tp "TP_V3" 6 33 "V3"]
+  [tp "TP_G1" 7 33 "GND"] [tp "TP_G2" 8 33 "GND"] [tp "TP_G3" 9 33 "GND"] [tp "TP_G4" 10 33 "GND"] [tp "TP_G5" 11 33 "GND"]
+  [tp "TP_GHA" 0 34 "GHA"] [tp "TP_GHB" 1 34 "GHB"] [tp "TP_GHC" 2 34 "GHC"] [tp "TP_GLA" 3 34 "GLA"] [tp "TP_GLB" 4 34 "GLB"] [tp "TP_GLC" 5 34 "GLC"]
+  [tp "TP_U" 6 34 "U"] [tp "TP_V" 7 34 "V"] [tp "TP_W" 8 34 "W"] [tp "TP_SPA" 9 34 "SPA"] [tp "TP_SPB" 10 34 "SPB"] [tp "TP_SPC" 11 34 "SPC"]
+  [tp "TP_IA" 0 35 "IA"] [tp "TP_IB" 1 35 "IB"] [tp "TP_IC" 2 35 "IC"] [tp "TP_LA" 3 35 "LA"] [tp "TP_LB" 4 35 "LB"] [tp "TP_LC" 5 35 "LC"]
+  [tp "TP_HI" 6 35 "HI"] [tp "TP_LO" 7 35 "LO"] [tp "TP_SHI" 8 35 "SHI"] [tp "TP_SLO" 9 35 "SLO"] [tp "TP_LTH" 10 35 "LTH"] [tp "TP_AH" 11 35 "AH"]
+  [tp "TP_LATn" 0 36 "LATn"] [tp "TP_nFAULT" 1 36 "nFAULT"] [tp "TP_ENABLE" 2 36 "ENABLE"] [tp "TP_SWDIO" 3 36 "SWDIO"] [tp "TP_SWCLK" 4 36 "SWCLK"] [tp "TP_NRST" 5 36 "NRST"] [tp "TP_CAN_RX" 6 36 "CAN_RX"]
+]

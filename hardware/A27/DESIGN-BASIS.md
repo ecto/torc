@@ -7,7 +7,7 @@ Work resumed on 2026-12-22: Cam wants the board finished. The stated need is 30 
 - **C** = calculated by hand or from data sheets
 - **E** = estimate or assumption
 
-The committed board files are the older f46e6cc layout. **None of the changes below are in them.** That layout also has mirrored J4/J5 and an undersized input path; see `fab/jlc/README.md` and `POWER-COPPER.md`.
+The committed board files are the older f46e6cc layout. **None of the changes below are in them.** The circuit of the 30 A version is drawn in `schematic/torc-a27-30a.loon`, with phase-wire sensing. That layout also has mirrored J4/J5 and an undersized input path; see `fab/jlc/README.md` and `POWER-COPPER.md`.
 
 ## Basis for all current figures
 
@@ -41,7 +41,7 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 - **Input:** TPS48111 (C17558994), 1 mOhm shunt, ISCP 2.1k (35-45 A), IWRN 53.6k and RSET 100 ohm (about 22 A), TMR 330 nF with 100k (about 5 ms, latches off).
 - **Input gate:** PD straight to PGATE, PU through 150k, BST 220 nF, R18 47k, C35 100 nF to GND, 15 V Zener from PGATE to PSRC.
 - **Input clamps:** 5.0SMDJ58A (not found in stock; the 5.0SMDJ54A is proposed instead, not simulated) and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
-- **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below.
+- **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below. **Wiring, new:** it pulls down a node ENK between 100k from VBUS48 and 10k / 10k to GND, with a 5.1 V Zener; the middle of the two 10k feeds EN/UVLO. Its lowest output is about 1.25 V, too high to switch EN or INP off directly, so EN gets half of it. Normal turn-on is then at about 14 V.
 - **Hardware cut-off:** two TLV9024 quad comparators as window comparators on the three current amplifiers and on their sum, a latch, and a buffer that forces all six gate inputs low. Amplifier gain 10. About 2-4 us from a visible crossing to bridge off (E).
 - **Trip, corrected 2026-12-22.** 34 A is the lowest value the hardware may ever trip at, not the nominal. The amplifier input offset is +/-3 mV and the comparators do not get firmware's zero calibration. On the summed currents three offsets add up. Gain 10, all errors at worst (C); turn-off current with PWM running, 240 uH, 4 us to bridge off (S, two seeds, half step agrees within 0.2 A):
 
@@ -190,15 +190,15 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 14. **Polarity section of the README:** independent check requested, no answer yet.
 
 15. **What firmware needs from the board:**
-    - Latch pulls nFAULT low (open drain), state on PC13. ENABLE low clears it, but only once the trip condition is gone.
+    - Latch pulls nFAULT low (open drain), state on PC13. ENABLE low clears it, but only once the trip condition is gone. **After every wake-up of U2 it is set, because U2's sleeping amplifiers look like a trip. Firmware clears it with one ENABLE pulse, 5 to 40 us low, after the wake time.**
     - Gate buffer: outputs low at power-up and while U1 is in reset. See item 19.
-    - No filter between amplifiers and U1, or at most about 0.1 us.
+    - Filter between amplifiers and U1: none at first, up to 1 us if the bench needs it.
     - A VM test pad with a GND pad beside it, reachable with the cover off, for one calibration reading per board with a 0.1 % meter. Part of the list in item 20.
     - D6: one part with matching footprint and rotation.
     - Continuous current rating, then the final netlist commit.
     - The battery-side divider (R37-R39, C48) stays: firmware compares it with VM before it raises ENABLE.
 16. **Low supply voltage, levels accepted, not built.** The pack lowers its current limit gradually; that is the main limit. A healthy pack can be below 36 V under load, down to about 32.4 V, and 33 V for 0.3 s in a stumble is to be allowed. So reducing from 36 V would take torque away at the worst moment. Levels: arm above 36 V, reduce motoring from 29.5 V to zero at 27 V, fault at 26 V after 0.5 s, fault at once at 24.5 V (23.9 V real with a 2.4 % reading error). The input switches off at 23 V at most, see item 3. Braking keeps working. Today's code faults at 20 V.
-    - **The board works at 24 V (C, data sheets):** the 60 V follower drops up to about 4 V (E), so U2 and U6 see about 20 V. U2 needs 9 V and gives full gate voltage from 15 V, U6 needs 4 V, U7 3.5 V. U7's EN/UVLO gets 100k / 10k, on at about 13 V; it was not specified before.
+    - **The board works at 24 V (C, data sheets):** the 60 V follower drops up to about 4 V (E), so U2 and U6 see about 20 V. U2 needs 9 V and gives full gate voltage from 15 V, U6 needs 4 V, U7 3.5 V. U7's EN/UVLO is on at about 14 V.
     - **Supply current limits first, at any voltage:** 30 A phase current at full modulation draws up to 24.7 A, and U7 switches off, latched, after about 5 ms at about 22 A. A sagging pack gets there sooner, because the same power needs more current. So the per-drive supply current limit must always be active and stay clearly below 22 A. Firmware plans 17 A as an upper bound that no command can raise, about 15.6 A after its error reserve. It aims to react within 3 ms. A sudden jump in speed or load at high current is not simulated.
 17. **Temperature reduction, accepted, not built:** from 80 C at the NTC, zero current at 90 C, fault at 93 C. The top follows from U1 (about 93 C next to it), not from the FETs. Arming gets its own limit, planned at 80 C and never below about 75 C. A joint at zero current sinks, so the first version warns over CAN before the current goes down, with the limit now, the reason and the time until it drops further. The text belongs in `PROTOCOL.md`.
 18. **Supply current per drive:** calculated by firmware from duty and phase current. U7 has a current monitor output and U1 has a free analog pin (PB2, pin 18), but the monitor shows current drawn only, not fed back. It has 0.2 A offset at 1 mOhm and about 4 % error with shunt and resistor (C). Not worth adding. The pin now goes to the motor's temperature sensor, item 21.

@@ -1,6 +1,6 @@
 # Phase-wire current sensing (2026-12-22)
 
-**Decided: it goes into the board, as the way for motors under 240 uH.** The circuit is below; the KiCad files do not have it yet. **A bench test on a switching half bridge must pass before any robot use.** Nothing is measured. Marks as in `DESIGN-BASIS.md`: **S** simulated, **C** calculated, **E** estimate.
+**Decided: it goes into the board, as the way for motors under 240 uH.** **The schematic is drawn: `schematic/torc-a27-30a.loon`.** The KiCad board does not have it yet. **A bench test on a switching half bridge must pass before any robot use.** Nothing is measured. Marks as in `DESIGN-BASIS.md`: **S** simulated, **C** calculated, **E** estimate.
 
 **Limit of the board without it: a motor needs at least 240 uH per phase, measured at the trip current and hot, not the small-signal value on a data sheet.**
 
@@ -18,18 +18,21 @@
 |---|---|---|
 | RPA-RPC, phase wires | 3 mOhm 3 W 2512, four-wire, as R20-R22 | between the bridge and the motor pad |
 | UPA-UPC | **INA241B1IDDFR**, gain 10, SOT-23-8, 3.3 V supply, both references for 1.65 V at zero | 30 mV/A, linear to about +/-48 A; 100 nF each; INA241A1IDDFR fits the same pads |
-| ROA-ROC, COA-COC | 100 ohm, 1 nF | 0.1 us, in front of comparators and ADC |
+| ROA-ROC, COA-COC | **0 ohm and empty at first** | places for a filter in front of comparators and ADC. The bench sets it, **at most 1 us**, see section 4 |
 | R20-R22, low side | **1 mOhm** instead of 3 | U2 amplifiers at gain 20, to comparators only, no longer to the ADC |
+| RLFA-RLFC, CLFA-CLFC | 220 ohm, 1 nF | 0.22 us in front of the low-side comparators, start value |
 | UC1, UC2 | unchanged | windows on the three phases and on the sum |
 | Phase thresholds | unchanged, 2.00k / 7.32k / 2.00k | nominal 35.6 A, 34.5 to 36.6 A with all errors (C) |
 | Sum thresholds | 2.00k / **205 ohm** / 2.00k | +/-8 A, was 37.5 A. Start value, the bench decides |
-| UC4, new TLV9024 | one threshold, RL7 1.96k over RL8 8.06k | low-side trip at 50 A nominal, about 45-55 A (C) |
+| UC4, new TLV9024 | one threshold, RL7 **8.06k** over RL8 **1.96k**: 0.646 V | low-side trip at 50 A nominal, about 45-55 A (C). **Trips when the signal falls below it** |
 | UC3, freeze detector | **stays for now** | if the simulation shows it is not needed, UC3 takes over UC4's job and UC4 goes |
 | B1-B26 | **26 stay** | 18 only after the ripple simulation |
 | ADC pins | the same three | no change of U1's pins |
 
 - A sensor's zero is read before each start with the bridge off, as today.
-- At 1 mOhm the shunt's own inductance weighs three times as much against its resistance as at 3 mOhm. The low-side comparators therefore need a filter; about 0.2 us, to be set on the bench.
+- **Corrected 2026-12-22: the low-side threshold was upside down here** (2.65 V). Current from the bridge to ground pulls U2's output down (DRV8353 data sheet, equation 3). At 2.65 V a short through a half bridge would never have tripped it.
+- At 1 mOhm the shunt's own inductance weighs three times as much against its resistance as at 3 mOhm. The low-side comparators therefore have a filter of their own, to be set on the bench.
+- **Every start ends latched unless firmware clears it.** While U2 sleeps, its outputs sit near 0 V, and the low-side comparators read that as a trip. After U2's wake time firmware has to pull ENABLE low once for 5 to 40 us. That is U2's own reset pulse: it clears the latch, and U2 keeps its registers.
 - **It fits on the 78 mm board (C):** `placement/phase-sensing-fit.csv` and `.svg`, 258 parts and pads with all 26 capacitors, no overlap, at least 0.24 mm apart. This is only a fit check. The final placement follows once the motor pads and the capacitor count are settled.
 
 ## 1. What it does not see, and what catches it
@@ -38,7 +41,7 @@ A short **in the motor or its wires** passes through the sensor, also to ground 
 
 | Fault | Seen by phase sensor? | Caught by | At | Decision to gates off |
 |---|---|---|---|---|
-| Phase to phase, in the wires | yes | phase comparators | 34-36.6 A | 1.9 us typical, 3.4 us worst (E) |
+| Phase to phase, in the wires | yes | phase comparators | 34-36.6 A | 1.9 us typical, 3.3 us worst, 4.3 us with the longest filter (E) |
 | Phase to ground or bus, in the wires | yes | the same, plus the sum | 34-36.6 A | same |
 | Short through one half bridge | no | low-side shunt and comparator | about 50 A, to be set | about 1.5-2.5 us (E) |
 | | | U2 shunt monitor, 0.25 V | about 250 A at 1 mOhm (83 A at 3 mOhm) | below |
@@ -96,11 +99,11 @@ INA241 data sheet:
 - **Trip:** the hold comes on top. A fault right after an edge is seen 1 us later; 1.5 us is assumed as worst (E).
 - **Second edge within 3 us:** no hold, the edge goes through to the output. That happens at duty below about 7 % or above 93 % at 24 kHz, twice that at 48 kHz.
 - **Size of the disturbance:** 89 dB at 1 MHz (typical) and a 59 V edge give about 2 mV, **0.7 A** at 3 mOhm (E). Real edges contain higher frequencies, so it can be more.
-- **Filter:** 0.1 us RC before the comparator, adds 0.1 us. More filter is affordable: 0.5 us costs 0.5 A at 70 uH and 30 % saturation (C).
+- **Filter:** none at first, up to 1 us allowed. Each 0.5 us costs about 0.7 A at about 50 uH at the trip current (C).
 - **Room for false trips:** 34 A lowest trip, minus 30 A, minus ripple below. At 70 uH saturated 0.6 A is left at 24 kHz, less than the disturbance above. **So very low inductance limits the usable peak to about 28-29 A, even with phase sensing** (C/E).
 - **ADC sample:** half a period after the middle of the pulses, normally more than 1.5 us from any edge except at the extremes of duty.
 
-**What a missing maximum means (C).** At about 50 uH and 59.3 V the current opens at 45 A (S) and may reach 59 A. Rising by at most 1.4 A/us, that leaves room for about 9 us more delay than the 4 us assumed. TI's own 48 V, 85 A inverter design measured about 1.0 us of settling at worst (TIDUF82B, figure 3-28, one board). So a slower amplifier costs a few amps, not the FETs. **What can really go wrong is a false trip from the disturbance,** which stops the motor. The bench test is for that.
+**What a missing maximum means (C).** At about 50 uH and 59.3 V the current opens at 45 A (S) and may reach 59 A. Rising by at most 1.4 A/us, that leaves about 10 us more than the 4 us assumed, **or about 9 us with the longest filter allowed.** Section 4 has the worst cases. TI's own 48 V, 85 A inverter design measured about 1.0 us of settling at worst (TIDUF82B, figure 3-28, one board). So a slower amplifier costs a few amps, not the FETs. **What can really go wrong is a false trip from the disturbance,** which stops the motor. The bench test is for that.
 
 ### Choice of the amplifier
 
@@ -124,16 +127,31 @@ INA241 data sheet:
 |---|---|---|---|
 | Hold after an edge | 1.0 us | 1.5 us | E, no maximum given |
 | Amplifier lag on a rising current | 0.15 us | 0.5 us | E |
-| Filter | 0.1 us | 0.13 us | C |
+| Filter | 0 | **1.0 us**, the longest allowed | C |
 | Comparator | 0.1-0.15 us | 0.5 us | E, no maximum given; slower with a slow signal |
 | Latch and gate buffer | 0.02 us | 0.05 us | gate 4.1 ns maximum, latch E |
 | U2 input to gate | 0.2 us | 0.4 us | E, no maximum given |
 | FET gate discharge | 0.25 us | 0.36 us | C |
-| **Sum** | **about 1.9 us** | **about 3.4 us** | |
+| **Sum** | **about 1.8 us** | **about 4.3 us**, 3.3 us without a filter | |
 
 **Trip level:** lowest 34 A, nominal 35.0 A, highest 36.0 A with shunt 1 %, drift, reference and comparator offset (C). 36.6 A is used below.
 
-**Current when the bridge opens (C).** Fastest rise at 59.3 V bus with full back-EMF against it: 68.6 V across one phase. Saturation taken as 30 % less inductance (E).
+### What is left in the worst case (C)
+
+All at once: 59.3 V, full back-EMF, trip level at its highest, 1 us filter, capacitors hot, aged and at their lowest (that is the 59 A limit). The model behind the simulation is used, because it is the harsher one: trip at 38.5 A instead of 36.6 A, and 4 us plus the filter instead of 4.3 us.
+
+| L per phase at the trip current | Rises by | Bridge opens at | Left until 59 A |
+|---|---|---|---|
+| 50 uH, simulated 45.0 A plus the filter | 1.4 A/us | 46.4 A | **9.2 us** |
+| 40 uH | 1.7 A/us | 47.1 A | 7.0 us |
+| 35 uH | 2.0 A/us | 48.3 A | 5.5 us |
+| 17 uH | 4.0 A/us | 59 A | nothing |
+
+- **The inductance at the trip current decides this, more than any tolerance.** 30 % saturation is an assumption. It has to be measured on the motor.
+- The reserve is for the amplifier, whose behaviour has no guaranteed maximum. It is not free for more filter.
+- If the capacitors were worse than assumed and the limit were 54 A, 5.5 us would be left at 50 uH.
+
+**Current when the bridge opens (C), older hand model with 3.4 us.** Fastest rise at 59.3 V bus with full back-EMF against it: 68.6 V across one phase. Saturation taken as 30 % less inductance (E).
 
 | L per phase, small signal | At trip current | Today, 24 kHz | 48 kHz, low-side shunts | **Phase sensing, worst** | Ripple peak 24 / 48 kHz |
 |---|---|---|---|---|---|
@@ -162,7 +180,7 @@ Highest phase trip 38.5 A, sum 42.7 A, 4 us to bridge off, 2.6 us for the shunts
 
 - 240 uH gives 51.1 A here and 51.6 A in the other model.
 - The 48 kHz values are "at least": the searches differ by up to 13 A.
-- **The phase-sensing column assumes an amplifier that edges do not disturb.** That is the part to prove. The 4 us covers the 3.4 us chain above.
+- **The phase-sensing column assumes an amplifier that edges do not disturb.** That is the part to prove. The 4 us covers the chain above without a filter (3.3 us). A filter comes on top.
 - A motor with 240 uH small-signal that loses 30 % still stays under 59 A today, by 3 A. The stated limit is not relaxed on that basis.
 - **Turn-off limit:** this model allows about 70 A with 26 capacitors, but at 92-96 V on the bus. **59 A stays the working limit** until the slope is measured.
 
@@ -193,13 +211,38 @@ Example: 100 uH small signal, 70 uH at the trip current.
 | Board space | about 120 mm2, fits (C) | none | does not fit: at least 170 uH each that holds 52 A, 0.23 J per choke |
 | Firmware | small, plus bench work | loop stays at 24 kHz, sample every second period; a 48 kHz loop does not fit | new motor values only |
 | Other effects | all duties measurable, freeze visible | highest duty drops, dead time doubles, ripple halves | a choke that saturates gives the fast rise back |
-| Shorts in the motor wires | seen within 3.4 us | hidden up to 24 us or more | hidden up to 45 us |
+| Shorts in the motor wires | seen within 3.3 us, 4.3 us with the longest filter | hidden up to 24 us or more | hidden up to 45 us |
 
 **Result:** phase sensing for motors below 240 uH at the trip current. A board for a motor above that does not need it. A choke is out. 48 kHz alone is out too. Together with phase sensing it halves the ripple, which is its only use here.
+
+## 6. Bench test: pass mark, set before the test
+
+A false trip lets a leg fall, so it counts as a failure just like a missed trip. **All points must pass. No point may be relaxed after seeing results.**
+
+**Conditions for all points**
+- Three boards, INA241B1. One more board with INA241A1 before A1 may be used.
+- Bus at 36, 50.4 and 59.3 V. Board at 0 C or colder, at room temperature, and at 85 C at the temperature sensor.
+- "Full current" is the highest peak current firmware will allow with the motor in question, ripple included. At least 30 A for motors from 240 uH.
+- Duty from the lowest to the highest that firmware can command, so that edges closer than 3 us occur.
+- The filter that was chosen is fitted. **Changing the filter or a threshold starts every count again from zero.**
+
+| | Test | Pass |
+|---|---|---|
+| 1 | **False trips, real thresholds,** switching at full current, duty and direction changing all the time | **none in 100 hours on each board,** 300 in total. At least 10 of the 100 hours hot and 10 at 59.3 V |
+| 2 | **False trips with the phase trip lowered by 2 A** (43k across TP_HI and TP_LO: 33.6 A nominal) | **none in 10 hours on each board** |
+| 3 | Disturbance after an edge, scope on TP_IA to TP_IC, 100 MHz or more | at most half the distance from full current to the lowest trip, never above 45 mV (1.5 A) |
+| 4 | Real trip, ramp through the threshold at a known rate, 50 per phase and direction, some timed right after an edge and some between two close edges | all trip, at 34.5 to 36.6 A, corrected for the rate |
+| 5 | Delay from the crossing to the last gate below 2 V, in test 4 | **every one at most 4.0 us plus the filter.** Above that: stop and look for the cause, even though the reserve is larger |
+| 6 | Low-side trip, current from the bridge to ground, 50 per leg | all trip, at 45 to 55 A |
+| 7 | Low-side comparators in test 1 | no false trip either. The latch does not say which one tripped, so record TRIPn with all six amplifier outputs |
+
+**What this proves, and what not:** 300 hours without a false trip mean, with 95 % confidence, fewer than one in 100 hours for one drive. With twelve drives that is one in about 8 hours, **which is not enough for a robot on its own.** Test 2 is therefore not optional: it shows that the real threshold is well clear of the disturbance. The first robot hours belong on a stand or a tether.
+
+A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 
 ## Open before the board is final
 
 1. Simulation, requested: bus ripple at 30 A with 18 and 26 capacitors, and frozen outputs without the freeze detector.
-2. **Bench test on a switching half bridge, before any robot use:** disturbance after an edge, hold time, edges closer than 3 us, false trips at 30 A, up to the highest bus voltage. INA241B1, and TMCS1123A1 as the fallback.
-3. JLC's way to get the INA241.
+2. **Bench test on a switching half bridge, before any robot use:** pass mark in section 6. INA241B1, and TMCS1123A1 as the fallback.
+3. JLC's way to get the INA241. Stock is checked live before an order.
 4. Final placement after the motor pads and the capacitor count are settled. The phase shunts sit in the 30 A path.
