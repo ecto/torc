@@ -100,9 +100,10 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 - **Its own wires** (PB3 clock, PB4 data, PC14 chip select), not the motor encoder's bus. A damaged cable cannot take the motor encoder down.
 - **Any of its wires may touch a phase lead.** Signals: 22k each and UJ, 2.6 mA at 60 V. Supply: DJ blocks 60 V, RJ limits a short to ground to 90 mA. **The ground wire has no limit:** a phase lead touching it is a motor short and trips number 1.
 - **Read at start only,** slowly, bridge off. It does not run on USB power alone; then the position is unknown.
-- **Missing or broken:** data rests high through U1's pull-up, checksum and status then fail. **All zeros has a valid checksum,** so firmware also checks that the line is high before chip select. Any doubt means "turn count unknown".
+- **Missing or broken:** data rests high through U1's pull-up, checksum and status then fail. **All zeros has a valid checksum,** and an unpowered sensor can hold the line at about 1.6 V, neither high nor low (firmware's estimate). So no single check is enough. The position counts only if **all** of these hold: several readings agree, checksum valid, magnet status normal, not all zeros, motor encoder unchanged before and after, and the best fit is within firmware's limit. Any doubt means "turn count unknown".
 - **The robot's resting pose is a cross-check, not a source.** Both must agree at start. If not, that is reported, never averaged, and "turn count unknown" stays set.
-- **Total error allowed:** half a motor turn at the joint; planned is at most a quarter of that, mounting and gear play included.
+- **Total error allowed:** half a motor turn at the joint; planned is at most a quarter of that, mounting and gear play included. **Firmware accepts a fit only up to about half the limit,** because just beyond the limit a wrong turn count can look like a good fit. To be confirmed by measuring the real error on the first joint.
+- The joint's range must stay under 360 degrees.
 
 ## Latch reset: the motor stays off unless firmware acts
 
