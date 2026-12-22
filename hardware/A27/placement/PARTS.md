@@ -39,6 +39,7 @@ Small resistors and capacitors (0603, 0805) are standard values and not listed.
 - **All three bus clamps can be reached with a soldering iron** and taken off without removing other parts (audit). They may have to come off at service.
 - **RST (10k) sits right at UC2.** Only its PB10 side may be long; SUM itself stays short. (Coordinator's condition.)
 - **COA-COC (220 pF) sit at U1 and the comparators,** not at the amplifiers. They take the ADC's sampling charge.
+- **R6-R8 and R37-R39 (supply and VM dividers) must be 0.1 % and 25 ppm or better.** With 100 ppm the two readings could differ by more than the 2 V limit for "input switch open", see `../schematic/PROTECTION.md`.
 - **CVF sits at U2's supply pin.**
 - UJ's pins are confirmed by [ST's sheet for the USBLC6-4](https://www.st.com/resource/en/datasheet/usblc6-4.pdf) (Rev 7): 1, 3, 4, 6 lines, 2 GND, 5 supply.
 - RJS, RJC, RJD, RJI: 0.14 W each at 60 V. Take an 0805 rated 0.25 W whose sheet shows at least 0.16 W at 100 C, or 1206 (audit).
