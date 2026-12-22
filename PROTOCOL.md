@@ -144,3 +144,82 @@ struct EStop {
 The brain can command the PoE switch to cut power to individual ports. This is
 the final safety layer — independent of node firmware. A node whose logic power
 is cut cannot drive its gate driver, and FETs default to high-impedance (off).
+
+## CAN (torc A27)
+
+DRAFT. Rev A27 has no Ethernet. It talks to its host over CAN: classic frames,
+1 Mbit/s, 11-bit identifiers, node numbers 0 to 127. Numbers are little-endian.
+Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
+
+| ID | Direction | Name | Rate | State |
+|----|-----------|------|------|-------|
+| 0x100 + node | host → drive | Command | at least every 100 ms while running | in firmware |
+| 0x180 + node | drive → host | Limits | 100 Hz | **specified, not in firmware yet** |
+| 0x200 + node | drive → host | Status | 100 Hz | in firmware |
+| 0x300 + node | drive → host | Motion | 100 Hz | in firmware |
+
+The bytes of Command, Status and Motion are described in
+`firmware/torc-a27/src/can.rs`.
+
+### Limits
+
+Tells the host how much current it can have, and warns it before that drops, so
+that it can put a load down first. Without it, a loaded joint sinks when the
+drive reduces current by itself.
+
+| Byte | Type | Meaning |
+|------|------|---------|
+| 0 | bits | Reasons, see below. 0: no reduction, none expected |
+| 1 | u8 | Counter, +1 per frame, wraps |
+| 2-3 | u16 | Motoring limit now [10 mA] |
+| 4-5 | u16 | Braking limit now [10 mA] |
+| 6-7 | u16 | Time until a limit drops further [ms] |
+
+**Reasons.** A bit is set while that cause reduces a limit, and before it does,
+as the warning. Several can be set at once.
+
+| Bit | Reason | Reduces |
+|-----|--------|---------|
+| 0 | Voltage: the bus is too low or too high | low: motoring. High: braking |
+| 1 | Board temperature | both |
+| 2 | Phase heating, mostly at standstill | both |
+| 3-7 | Reserved: sent as 0, ignored by the host | |
+
+**Limits.** The largest q current, in either direction, that the drive follows
+right now. Braking means that torque and speed have opposite signs. Everything
+else, standstill included, is motoring. A command above the limit is reduced to
+it, not rejected. Both limits are 0 in self-check and when faulted; Status says
+why. In the ready state they are what the drive would allow if it were enabled.
+
+**Time.** Assumes that the current stays as it is, and gives the earliest drop
+from any cause.
+
+| Value | Meaning |
+|-------|---------|
+| 0 | A limit is dropping now |
+| 1 to 65533 | Estimated time. Longer times are sent as 65533 |
+| 65534 | A drop is possible at any time, but cannot be predicted |
+| 65535 | No drop expected |
+
+Phase heating follows from the current, so its time is a real countdown: a
+current above what the drive can hold for ever starts one at once. Board
+temperature is extrapolated and less certain. Low voltage depends on the pack
+and on every other load, so it is sent as 65534. The time is an estimate, not a
+promise, and it gets shorter if the current rises.
+
+**What the host does**
+
+- Reason set, time running or 65534: lower the current or put the load down.
+- Never plan a move that needs more than the limit now.
+- Frames missing, or the counter standing still, for 100 ms: treat the drive as
+  lost. Do not keep using the last limit.
+- This frame does not announce faults. A fault turns the bridge off at once and
+  without warning.
+
+**Still open**
+
+- How much warning the host needs to put a load down. A peak current lasts only
+  seconds, so the host must know this before it asks for one.
+- The voltage at which the warning starts. It depends on where the pack switches
+  itself off.
+- The temperatures and the heating model.
