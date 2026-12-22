@@ -12,11 +12,33 @@ A separate routed candidate, [A2.1 driver and sense study](A21/a21.md), moves th
 
 A2.0 changes only the bypass return copper relative to A1. KiCad CLI 9.0.8 reports [zero board violations, opens or parity errors](A2/drc.rpt) and [one unresolved SPI warning](A2/erc.rpt). The board has 690 segments and 150 through vias. All three local capacitors now retain both connections in the 0.70 mm width screen. The inherited silk still identifies the A1 base. **The driver move and Kelvin redesign are proposals, not routed changes.**
 
+## DRC evidence
+
+Only KiCad 10.0.9 `pcb drc --refill-zones --severity-all --all-track-errors`, read by type, counts. **vcad DRC, the vcad pour gate and the vcad fab screen are not DRC evidence:** vcad does not check via-to-via or via-to-pad spacing or copper-to-hole, skips pads with no net, and ignores the larger class clearance between two nets. Any "vcad DRC", "Native DRC", `finish.txt` or `pour.txt` zero in these notes means only what that tool checks.
+
+Run 2026-12-22 on scratch copies of the boards committed at `0ad8982`:
+
+| Board | Errors | Unconnected | Parity | Warnings |
+|---|---:|---:|---:|---|
+| A22 | 0 | 0 | not run | 64 `lib_footprint_issues` (library not committed) |
+| A23 | 0 | 0 | not run | 0 |
+| A24 | 0 | 0 | 0 | 0 |
+| A25 | 0 | 0 | 0 | 2 `lib_footprint_mismatch` (silkscreen art) |
+| A25/bank | 0 | 0 | 1 warning (J1 value text) | 104 `lib_footprint_issues` |
+| A26 | 0 | 0 | 0 | 1 `via_dangling`, 1 `copper_sliver` |
+| A27 (`f46e6cc` layout) | 0 | 0 | 0 | 1 `via_dangling` |
+
+A22 and A23 have no committed KiCad project or schematic, so they were checked with A24's project rules and without parity; under KiCad's default limits they report track-width, drill-size and hole-clearance errors. A0.2, A1, A2.0 and A2.1 have no committed KiCad board and have not been checked with 10.0.9.
+
+DRC does not check current capacity or overlapping pours of equal priority. A27 fails the separate [power-copper check](A27/POWER-COPPER.md): do not order.
+
+## A0.2 and A1
+
 | Check | A0.2 | A1 |
 |---|---:|---:|
 | Electrical references / connected nets | 58 / 53 | 63 / 55 |
 | Trace segments / through vias | 673 / 139 | 685 / 144 |
-| Native DRC issues / split nets | 0 / 0 | 0 / 0 |
+| Native (vcad) DRC issues / split nets, not DRC evidence | 0 / 0 | 0 / 0 |
 | KiCad 9.0.3 board violations / opens / parity mismatches | 0 / 0 / 0 | 0 / 0 / 0 |
 | KiCad ERC errors / warnings | 0 / 1 | 0 / 1 |
 | GHB routed length, no barrels | 33.60 mm | 23.75 mm |

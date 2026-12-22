@@ -1,6 +1,6 @@
 # torc-a27 power-copper check: **DO NOT ORDER**
 
-Board: committed `f46e6cc` layout (`torc-a27.kicad_pcb`), 2026-12-22. KiCad DRC is clean on this board; DRC does not check current.
+Board: committed `f46e6cc` layout (`torc-a27.kicad_pcb`), 2026-12-22. KiCad 10.0.9 DRC (`--refill-zones`) gives 0 errors, 0 unconnected and 1 `via_dangling` warning on this board; DRC does not check current.
 Tool: `cargo run --release --manifest-path hardware/tools/Cargo.toml --bin power_a27 -- hardware/A27/torc-a27.kicad_pcb 0.1`
 
 | Path | Net | mOhm (20 C, worst sink) | Continuous drop / loss (100 C) | Peak drop / loss (100 C) | Hottest via cont / peak | Signal-width check |

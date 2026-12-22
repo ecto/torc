@@ -4,7 +4,7 @@
 
 > **Stale (2026-12-22):** this package and quote are for the `f46e6cc` board (UFQFPN U1, MA730 U3). `../../torc-a27-bom-lcsc.csv` already carries the A27c parts (LQFP-48 STM32G431CBT6, MT6835, review fixes); the matching board is not routed yet, so do not pair that BOM with these gerbers.
 
-Files (all from the `f46e6cc` fab package, 0-violation DRC):
+Files (all from the `f46e6cc` fab package; KiCad 10.0.9 DRC with refilled zones: 0 errors, 0 unconnected, 0 parity, 1 `via_dangling` warning):
 
 - `torc-a27-gerbers.zip`: 11 layers + PTH/NPTH drills + job file (sha256 `070b7ee1…72c37e67`)
 - `torc-a27-jlc-bom.csv`: `Comment,Designator,Footprint,LCSC Part #` (46 lines, 93 placements; JP1 DNP)

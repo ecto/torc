@@ -2,7 +2,7 @@
 
 **Board under test:** `hardware/A27/torc-a27.vcad` (`torc-a27b` patched build: 103 footprints, 76 routed electrical nets / 105 KiCad netlist nodes, 2,061 traces, 450 vias, 2 filled copper zones `In1.Cu` `GND` + `In2.Cu` `VM`, 4-layer 60 mm disc, 2 oz outer / 1 oz inner).  
 **Simulator:** Native Rust `vcad-ecad-sim` (SPICE2 Trapezoidal MNA, microstrip/differential-pair impedance, via thermal resistance, STM32G4 pinmux + widest-path copper bottleneck audit) — source in `hardware/source/torc_a27_sim.rs`.  
-> **DO NOT ORDER (2026-12-22).** The verdict below is withdrawn: the battery input reaches Q7 through one signal-width track and one via, which these passes did not check. See `POWER-COPPER.md`. The 82.8 V hot-plug PASS is also wrong (see `fab/jlc/README.md`).
+> **DO NOT ORDER (2026-12-22).** The verdict below is withdrawn: the battery input reaches Q7 through one signal-width track and one via, which these passes did not check. See `POWER-COPPER.md`. The `vcad` DRC count is not evidence either; the DRC result that counts is KiCad 10.0.9, below. The 82.8 V hot-plug PASS is also wrong (see `fab/jlc/README.md`).
 
 **Pre-Fab Verdict:** **READY FOR FAB — 0 CRITICAL SHOWSTOPPER FAILS, 0 WARNINGS ACROSS ALL 6 SIMULATION PASSES**, **0 `vcad` DRC errors**, **0 KiCad 9.0.3 DRC errors & 0 unconnected items (with filled `In1.Cu` and `In2.Cu` zones)**, and **0 CircuitHub blockers (`orderable: true` on Rev 2 `84631` at qty 10 & 25)**.
 
@@ -125,7 +125,8 @@ Thermal model: via `R_th = 264.6 °C/W` (`0.20 mm` drill, `1.6 mm` PCB), `120×`
 
 ## DRC & Manufacturing Verification (`torc-a27b`)
 
-- **`vcad` DRC (`hardware/A27/torc-a27.vcad`):** `0` errors, `0` split nets.
+- **KiCad 10.0.9 DRC (2026-12-22, `--refill-zones --severity-all --all-track-errors --schematic-parity`, scratch copy):** `0` errors, `0` unconnected, `0` parity, `1` `via_dangling` warning (VM). This is the result that counts.
+- **`vcad` DRC (`hardware/A27/torc-a27.vcad`):** `0` errors, `0` split nets. Not DRC evidence: it skips several spacing checks, see `../README.md`.
 - **KiCad 9.0.3 DRC (`hardware/A27/drc.json`, with filled `In1.Cu` `GND` and `In2.Cu` `VM` zones, `--severity-all --schematic-parity`):** **`0` violations of any severity, `0` unconnected items, `0` schematic-parity issues.** Was `170` warnings (57 `track_dangling`, 3 `via_dangling`, 6 `copper_sliver`, 1 `silk_over_copper`, 103 `lib_footprint_issues`); cleared by `hardware/source/torc_a27_clean.rs` (iterated against KiCad DRC until idempotent) plus a project-local `Muni.pretty` + `fp-lib-table`.
 - **Gerbers & CPL (`hardware/A27/fab/`):** Regenerated from filled-zone `torc-a27.kicad_pcb` (`torc-a27-In1_Cu.g1` ~189 KB solid `GND` plane, `torc-a27-In2_Cu.g2` ~127 KB `VM` pours, Excellon PTH/NPTH drills, front-side `torc-a27-cpl.csv`).
 - **CircuitHub Rev 2 (`372967`, rev `84631`, board `140129`, 2 oz/1 oz ENIG matte black):** **`orderable: true`, `0` blockers** at qty 10 (`$2,133.05` Flexible / `$2,245.32` Standard) and qty 25 (`$3,606.32` Flexible / `$3,796.13` Standard) — **quote-only, no order submitted**.

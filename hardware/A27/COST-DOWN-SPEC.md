@@ -3,7 +3,7 @@
 Target product: `torc pro` ($139 MSRP) — 60 mm round 100V / 38–40 A RMS continuous, **60 A peak** burst (peak, not RMS) single-sided FOC motor controller.  
 
 > **Rating (2026-12-22): 12S maximum (50.4 V), 40 A RMS, 60 A peak.** 60 A is a *peak* value: the DRV8353 sense amplifier is linear to about 70 A peak with 2 mΩ shunts at gain 10, so 60 A RMS (85 A peak) cannot be measured. Current ratings are still subject to the power-copper check (`POWER-COPPER.md`), which this board fails. 14S claims below are withdrawn. Do not order.
-Status: **`torc-a26` proto order ON HOLD** (CircuitHub project [`372959`](https://app.circuithub.com/project/372959/torc-a26)). **`torc-a27b` patched, routed in vcad, 6-pass simulation verified (0 fails / 0 warnings), DRC-verified with filled `In1.Cu` + `In2.Cu` copper zones (0 errors / 0 unconnected), and quote-verified on CircuitHub** (project [`372967`](https://app.circuithub.com/project/372967/torc-a27), Rev 2 `84631`, board `140129`, **2 oz outer / 1 oz inner ENIG matte black**, **quote-only — no order submitted**).
+Status: **`torc-a26` proto order ON HOLD** (CircuitHub project [`372959`](https://app.circuithub.com/project/372959/torc-a26)). **`torc-a27b` patched, routed in vcad, 6-pass simulation verified (0 fails / 0 warnings), KiCad 10.0.9 DRC with refilled zones: 0 errors / 0 unconnected / 1 `via_dangling` warning (fails the power-copper check), and quote-verified on CircuitHub** (project [`372967`](https://app.circuithub.com/project/372967/torc-a27), Rev 2 `84631`, board `140129`, **2 oz outer / 1 oz inner ENIG matte black**, **quote-only — no order submitted**).
 
 ---
 
@@ -13,8 +13,8 @@ Laid out and routed natively in vcad/Rust (`hardware/source/torc_a27.rs` -> `har
 
 | Check | `torc-a26` | `torc-a27b` (Patched Final) |
 |---|---|---|
-| `vcad` DRC errors | 0 | **0** (`0` split nets) |
-| KiCad 9.0.3 DRC errors (`drc.json`, filled zones) | 0 | **0** (`0` unconnected across all `105/105` nets) |
+| KiCad 10.0.9 DRC errors (`--refill-zones`, 2026-12-22) | 0 (1 `via_dangling`, 1 `copper_sliver` warning) | **0** (`0` unconnected, `0` parity, 1 `via_dangling` warning) |
+| `vcad` DRC errors (not DRC evidence, see [`../README.md`](../README.md#drc-evidence)) | 0 | 0 (`0` split nets) |
 | Native Rust 6-pass sim (`torc_a27_sim.rs`) | Not run | **0 critical fails, 0 warnings** (all 6 passes clean) |
 | Power copper min width (`SA/SB/SC`, `U/V/W`, `VBUS48`, `PSRC`, `VM`) | Unverified | **2.00–2.60 mm locked** (`13–15` vias/phase, `55` `VM` vias) |
 | Assembly process | Mixed SMT + THT (`USB4105`) + VIPPO | **100% single-sided SMT** (`USB4110-GF-A`), `J4`/`J5` consigned/DNP on US runs |
