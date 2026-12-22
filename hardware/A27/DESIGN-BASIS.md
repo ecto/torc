@@ -234,7 +234,7 @@ Dropped during a short pause on 2026-12-22 and requested again. Do not count the
 - bus ripple and the error it causes in the bus reading
 - reversed supply, including the 5.0SMDJ58A
 - several boards on one bus with the supply brake, on the board model
-- the 2.2k plug-in bypass with its release circuit, and the freeze detector
+- the 2.0k plug-in bypass with its release circuit, and the freeze detector
 
 ## Steps to finish
 
