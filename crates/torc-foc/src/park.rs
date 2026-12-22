@@ -8,8 +8,13 @@ use crate::math;
 /// Forward Park transform. Requires electrical angle θ in radians.
 #[inline]
 pub fn forward(alpha: f32, beta: f32, theta: f32) -> [f32; 2] {
-    let cos_t = math::cos(theta);
-    let sin_t = math::sin(theta);
+    forward_sc(alpha, beta, math::sin(theta), math::cos(theta))
+}
+
+/// Forward Park transform with sin θ and cos θ already computed, so a control
+/// loop can share one evaluation between the forward and inverse transforms.
+#[inline]
+pub fn forward_sc(alpha: f32, beta: f32, sin_t: f32, cos_t: f32) -> [f32; 2] {
     let d = alpha * cos_t + beta * sin_t;
     let q = -alpha * sin_t + beta * cos_t;
     [d, q]
@@ -18,8 +23,12 @@ pub fn forward(alpha: f32, beta: f32, theta: f32) -> [f32; 2] {
 /// Inverse Park transform. Output: [α, β].
 #[inline]
 pub fn inverse(d: f32, q: f32, theta: f32) -> [f32; 2] {
-    let cos_t = math::cos(theta);
-    let sin_t = math::sin(theta);
+    inverse_sc(d, q, math::sin(theta), math::cos(theta))
+}
+
+/// Inverse Park transform with sin θ and cos θ already computed.
+#[inline]
+pub fn inverse_sc(d: f32, q: f32, sin_t: f32, cos_t: f32) -> [f32; 2] {
     let alpha = d * cos_t - q * sin_t;
     let beta = d * sin_t + q * cos_t;
     [alpha, beta]

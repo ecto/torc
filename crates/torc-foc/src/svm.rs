@@ -5,6 +5,8 @@
 
 use crate::math;
 
+const SQRT3: f32 = 1.732_050_8;
+
 /// Space vector modulation. Converts V_α, V_β and bus voltage to 3-phase duty
 /// cycles in [0.0, 1.0].
 ///
@@ -16,8 +18,8 @@ pub fn modulate(v_alpha: f32, v_beta: f32, v_bus: f32) -> [f32; 3] {
 
     // Normalize to bus voltage
     let v_a = v_alpha;
-    let v_b = (-v_alpha + math::sqrt(3.0) * v_beta) * 0.5;
-    let v_c = (-v_alpha - math::sqrt(3.0) * v_beta) * 0.5;
+    let v_b = (-v_alpha + SQRT3 * v_beta) * 0.5;
+    let v_c = (-v_alpha - SQRT3 * v_beta) * 0.5;
 
     let v_min = min3(v_a, v_b, v_c);
     let v_max = max3(v_a, v_b, v_c);

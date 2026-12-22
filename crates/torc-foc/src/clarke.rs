@@ -1,6 +1,6 @@
 //! Clarke transform: 3-phase (a,b,c) → orthogonal (α,β).
 //!
-//! Power-invariant form:
+//! Amplitude-invariant form (a balanced 1 A peak set gives a 1 A vector):
 //!   I_α = (2/3) * (I_a - 0.5*I_b - 0.5*I_c)
 //!   I_β = (2/3) * (√3/2*I_b - √3/2*I_c)
 

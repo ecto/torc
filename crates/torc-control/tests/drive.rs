@@ -1,0 +1,608 @@
+//! The whole drive against a simulated motor: normal operation, then one test
+//! per way of turning the bridge off. Motor numbers are made up.
+
+use core::f32::consts::TAU;
+use torc_control::{a27, *};
+use torc_foc::MotorParams;
+use torc_motor_model::MotorSim;
+
+const STEPS: usize = 20;
+
+fn config() -> Config {
+    Config {
+        motor: MotorParams {
+            pole_pairs: 7,
+            phase_resistance: 0.1,
+            phase_inductance: 100e-6,
+            flux_linkage: 0.01,
+        },
+        encoder_offset: 0.0,
+        encoder_reversed: false,
+        current_bandwidth: TAU * 1000.0,
+        current_slew: 50_000.0,
+        limits: Limits::a27_12s(),
+    }
+}
+
+/// Battery (or an open bus with only its capacitors), motor, and the drive.
+struct Rig {
+    drive: Drive,
+    motor: MotorSim,
+    v_bus: f32,
+    /// Bus capacitance when the battery is disconnected.
+    open_bus: Option<f32>,
+    raw: RawInputs,
+    out: Outputs,
+    /// Overrides the simulated encoder.
+    encoder: Option<Result<u32, EncoderError>>,
+    /// Stop sending new commands.
+    host_silent: bool,
+}
+
+impl Rig {
+    fn with(config: Config, reset: ResetCause) -> Self {
+        let zero = a27::counts::current(0.0);
+        Self {
+            motor: MotorSim::new(config.motor, 1e-3),
+            drive: Drive::new(config, reset).unwrap(),
+            v_bus: 48.0,
+            open_bus: None,
+            raw: RawInputs {
+                phase: [zero; 3],
+                bus: 0,
+                battery: None,
+                temperature: a27::counts::temperature(30.0),
+                encoder: Ok(0),
+                hardware_break: false,
+                driver_fault: false,
+                driver_ready: false,
+                clock_ok: true,
+                overrun: false,
+                command: Command::default(),
+            },
+            out: Outputs { bridge: Bridge::Off, driver_enable: false, clear_break: false, brake: 0.0 },
+            encoder: None,
+            host_silent: false,
+        }
+    }
+
+    fn new() -> Self {
+        Self::with(config(), ResetCause::Normal)
+    }
+
+    /// Up to Ready.
+    fn ready() -> Self {
+        let mut rig = Self::new();
+        rig.run(0.3);
+        assert_eq!(rig.drive.state(), State::Ready, "{:?}", rig.drive.telemetry());
+        rig
+    }
+
+    /// Running at the given current.
+    fn running(i_q: f32) -> Self {
+        let mut rig = Self::ready();
+        rig.start(i_q);
+        rig
+    }
+
+    fn start(&mut self, i_q: f32) {
+        self.raw.command.enable = true;
+        self.raw.command.i_q = i_q;
+        self.run(0.005);
+        assert_eq!(self.drive.state(), State::Running, "{:?}", self.drive.telemetry());
+        assert!(self.bridge_on());
+    }
+
+    fn bridge_on(&self) -> bool {
+        matches!(self.out.bridge, Bridge::On { .. })
+    }
+
+    fn half_period(&mut self) {
+        let dt = a27::DT / 2.0 / STEPS as f32;
+        // Keep the angle small, or f32 rounding of the tiny steps bends the speed.
+        self.motor.theta_mech = self.motor.theta_mech.rem_euclid(TAU);
+        for _ in 0..STEPS {
+            let mut bridge_load = 0.0;
+            match self.out.bridge {
+                Bridge::On { duty, .. } => {
+                    self.motor.step(duty, self.v_bus, dt);
+                    bridge_load = (0..3).map(|k| duty[k] * self.motor.i_abc[k]).sum();
+                }
+                Bridge::Off => {
+                    // Freewheeling is not modelled: the current just stops.
+                    self.motor.i_abc = [0.0; 3];
+                    self.motor.theta_mech += self.motor.omega * dt;
+                }
+            }
+            if let Some(farads) = self.open_bus {
+                let brake_load = self.out.brake * self.v_bus / a27::BRAKE_OHMS;
+                self.v_bus -= (bridge_load + brake_load) * dt / farads;
+            }
+        }
+    }
+
+    fn tick(&mut self) {
+        self.half_period();
+        self.raw.phase = self.motor.i_abc.map(a27::counts::current);
+        self.raw.bus = a27::counts::bus_voltage(self.v_bus);
+        let turns = (self.motor.theta_mech / TAU).rem_euclid(1.0);
+        let angle = (turns * (1u32 << 21) as f32) as u32 & 0x1F_FFFF;
+        self.raw.encoder = self.encoder.unwrap_or(Ok(angle));
+        // The board configures the driver one period after enabling it.
+        self.raw.driver_ready = self.out.driver_enable;
+        if !self.host_silent {
+            self.raw.command.seq = self.raw.command.seq.wrapping_add(1);
+        }
+        // Duties load half a period after the sample.
+        let next = self.drive.tick(&self.raw);
+        self.half_period();
+        self.out = next;
+    }
+
+    fn run(&mut self, seconds: f32) {
+        for _ in 0..(seconds * a27::PWM_HZ) as usize {
+            self.tick();
+        }
+    }
+
+    /// Tick until the bridge goes off; panics after `limit` ticks.
+    fn ticks_to_off(&mut self, limit: usize) -> usize {
+        for n in 1..=limit {
+            self.tick();
+            if !self.bridge_on() {
+                return n;
+            }
+        }
+        panic!("bridge still on after {limit} ticks: {:?}", self.drive.telemetry());
+    }
+
+    /// The bridge is off for `fault`, stays off once the cause is gone and
+    /// `enable` is still set, and only comes back after an explicit clear, a
+    /// new self-check and a new enable.
+    fn assert_latched(&mut self, fault: Fault, remove_cause: impl FnOnce(&mut Self)) {
+        assert!(!self.bridge_on());
+        assert!(!self.out.driver_enable, "driver must be disabled too");
+        assert_eq!(self.drive.state(), State::Faulted);
+        assert!(self.drive.faults().contains(fault), "{:?}", self.drive.faults());
+
+        remove_cause(self);
+        self.motor.omega = 0.0;
+        for _ in 0..(0.5 * a27::PWM_HZ) as usize {
+            self.tick();
+            assert!(!self.bridge_on());
+            assert_eq!(self.drive.state(), State::Faulted);
+        }
+
+        // Clearing is refused while enable is set.
+        self.raw.command.clear_faults = true;
+        self.run(0.01);
+        assert_eq!(self.drive.state(), State::Faulted);
+        self.raw.command.clear_faults = false;
+        self.raw.command.enable = false;
+        self.run(0.01);
+        assert_eq!(self.drive.state(), State::Faulted);
+
+        self.raw.command.clear_faults = true;
+        self.tick();
+        self.raw.command.clear_faults = false;
+        assert_eq!(self.drive.state(), State::SelfCheck);
+        self.run(0.3);
+        assert_eq!(self.drive.state(), State::Ready, "{:?}", self.drive.telemetry());
+        self.start(1.0);
+    }
+}
+
+// --- Normal operation ---
+
+#[test]
+fn bridge_stays_off_until_every_check_passes() {
+    let mut rig = Rig::new();
+    rig.raw.command.enable = true; // held from power-up: must not start by itself
+    for _ in 0..(0.5 * a27::PWM_HZ) as usize {
+        rig.tick();
+        assert!(!rig.bridge_on());
+    }
+    assert_eq!(rig.drive.state(), State::Ready);
+    rig.raw.command.enable = false;
+    rig.tick();
+    rig.start(2.0);
+}
+
+#[test]
+fn a_failing_check_blocks_arming() {
+    type Spoil = fn(&mut Rig);
+    let blockers: [(&str, Spoil); 7] = [
+        ("bus low", |r| r.v_bus = 12.0),
+        ("input FETs off", |r| r.raw.battery = Some(a27::counts::bus_voltage(52.0))),
+        ("bus high", |r| r.v_bus = 55.0),
+        ("hot", |r| r.raw.temperature = a27::counts::temperature(95.0)),
+        ("ntc open", |r| r.raw.temperature = 4095),
+        ("no encoder", |r| r.encoder = Some(Err(EncoderError::NoReply))),
+        ("no clock", |r| r.raw.clock_ok = false),
+    ];
+    for (name, block) in blockers {
+        let mut rig = Rig::new();
+        block(&mut rig);
+        for _ in 0..(0.5 * a27::PWM_HZ) as usize {
+            rig.tick();
+            assert!(!rig.bridge_on() && !rig.out.driver_enable, "{name}");
+        }
+        assert_eq!(rig.drive.state(), State::SelfCheck, "{name}");
+    }
+}
+
+#[test]
+fn waits_for_the_bus_ramp_to_finish() {
+    let mut rig = Rig::new();
+    for n in 0..(0.09 * a27::PWM_HZ) as usize {
+        rig.v_bus = 0.6 * n as f32 * a27::DT * 1000.0; // 0.6 V/ms
+        rig.tick();
+        assert!(!rig.out.driver_enable, "at {} V", rig.v_bus);
+    }
+}
+
+#[test]
+fn bad_current_zero_faults() {
+    let mut rig = Rig::new();
+    rig.motor.params.flux_linkage = 1e-9;
+    for _ in 0..(0.3 * a27::PWM_HZ) as usize {
+        rig.tick();
+        rig.raw.phase[1] = 2048 + 200;
+        // Feed the bad reading directly: the rig overwrites phase each tick.
+        rig.out = rig.drive.tick(&rig.raw);
+    }
+    assert_eq!(rig.drive.state(), State::Faulted);
+    assert!(rig.drive.faults().contains(Fault::CurrentOffset));
+}
+
+#[test]
+fn current_step_settles_without_large_overshoot() {
+    let mut cfg = config();
+    cfg.current_slew = 9e6;
+    let mut rig = Rig::with(cfg, ResetCause::Normal);
+    rig.motor.inertia = 1.0; // stays near standstill
+    rig.run(0.3);
+    rig.raw.command.enable = true;
+    rig.raw.command.i_q = 20.0;
+    let mut peak = 0.0f32;
+    for n in 0..240 {
+        rig.tick();
+        let i_q = rig.drive.telemetry().foc.i_dq[1];
+        peak = peak.max(i_q);
+        if n > 48 {
+            assert!((i_q - 20.0).abs() < 0.5, "tick {n}: {i_q}");
+        }
+    }
+    assert!(peak < 24.0, "peak {peak}");
+}
+
+#[test]
+fn makes_torque_both_ways_and_from_any_angle() {
+    for start in 0..12 {
+        for sign in [1.0, -1.0] {
+            let mut rig = Rig::new();
+            rig.motor.theta_mech = start as f32 / 12.0 * TAU / 7.0;
+            rig.run(0.3);
+            rig.start(sign * 5.0);
+            rig.run(0.05);
+            assert!(rig.motor.omega * sign > 1.0, "omega {}", rig.motor.omega);
+        }
+    }
+}
+
+#[test]
+fn holds_current_at_speed() {
+    let mut rig = Rig::running(10.0);
+    // Torque 1.5·7·0.01·10 = 1.05 N·m; load it to settle at a useful speed.
+    rig.motor.friction = 1.05 / 250.0;
+    rig.run(1.5);
+    let t = rig.drive.telemetry();
+    assert!(rig.motor.omega > 200.0, "omega {}", rig.motor.omega);
+    assert!((t.speed - rig.motor.omega).abs() < 2.0, "{} vs {}", t.speed, rig.motor.omega);
+    assert!((t.foc.i_dq[1] - 10.0).abs() < 0.5, "{:?}", t.foc.i_dq);
+    assert!(t.foc.i_dq[0].abs() < 0.5, "{:?}", t.foc.i_dq);
+}
+
+#[test]
+fn unmeasurable_leg_is_ignored() {
+    let mut rig = Rig::running(10.0);
+    for _ in 0..2400 {
+        rig.half_period();
+        rig.raw.phase = rig.motor.i_abc.map(a27::counts::current);
+        if let Bridge::On { unsampled, .. } = rig.out.bridge {
+            rig.raw.phase[unsampled] = 4095;
+        }
+        rig.raw.bus = a27::counts::bus_voltage(rig.v_bus);
+        rig.raw.encoder = Ok(((rig.motor.theta_mech / TAU).rem_euclid(1.0) * 2_097_152.0) as u32);
+        rig.raw.command.seq += 1;
+        let next = rig.drive.tick(&rig.raw);
+        rig.half_period();
+        rig.out = next;
+        assert!(rig.bridge_on(), "{:?}", rig.drive.faults());
+    }
+}
+
+#[test]
+fn disabling_turns_the_bridge_off_at_once() {
+    let mut rig = Rig::running(10.0);
+    rig.raw.command.enable = false;
+    rig.tick();
+    assert!(!rig.bridge_on());
+    assert_eq!(rig.drive.state(), State::Ready);
+}
+
+#[test]
+fn same_inputs_give_same_outputs() {
+    let mut a = Rig::running(10.0);
+    let mut twin = a.drive.clone();
+    for _ in 0..1000 {
+        a.tick();
+        assert_eq!(twin.tick(&a.raw), a.out);
+    }
+}
+
+// --- Limits ---
+
+#[test]
+fn reference_is_capped_then_folds_back() {
+    let mut rig = Rig::ready();
+    rig.motor.inertia = 1e3;
+    rig.start(500.0);
+    assert!((rig.drive.telemetry().i_q_ref - 60.0).abs() < 0.1);
+    assert!(rig.bridge_on());
+    rig.run(25.0);
+    let i = rig.drive.telemetry().i_q_ref;
+    assert!((39.0..42.5).contains(&i), "after folding back: {i}");
+}
+
+#[test]
+fn heat_reduces_current() {
+    let mut rig = Rig::ready();
+    rig.motor.inertia = 1e3;
+    rig.start(30.0);
+    rig.raw.temperature = a27::counts::temperature(94.0);
+    rig.run(0.1);
+    let i = rig.drive.telemetry().i_q_ref;
+    assert!((15.0..29.0).contains(&i), "{i}");
+}
+
+/// Brake a spinning rotor with nothing on the bus but capacitors. Returns the
+/// highest bus voltage.
+fn regenerate_into(farads: f32, i_q: f32) -> (Rig, f32) {
+    let mut rig = Rig::ready();
+    rig.motor.omega = 300.0;
+    rig.run(0.01);
+    rig.start(0.0);
+    rig.open_bus = Some(farads);
+    rig.raw.command.i_q = i_q;
+    let mut highest = 0.0f32;
+    for _ in 0..4800 {
+        rig.tick();
+        highest = highest.max(rig.v_bus);
+    }
+    (rig, highest)
+}
+
+#[test]
+fn regeneration_tapers_as_the_bus_rises() {
+    // 1 mF, about ten times what the board carries.
+    let (rig, highest) = regenerate_into(1e-3, -10.0);
+    assert!(highest > 52.0, "the test never reached the taper: {highest}");
+    assert!(highest < 56.0, "bus reached {highest} V");
+    assert_eq!(rig.drive.state(), State::Running);
+}
+
+/// Not a protection claim: with only the board's own capacitance (about 92 µF
+/// nominal) the taper is too slow to hold the bus. The drive must at least
+/// notice and shut down.
+#[test]
+fn open_bus_on_board_capacitance_ends_in_a_fault() {
+    for i_q in [-5.0, -10.0, -20.0, -40.0] {
+        let (rig, highest) = regenerate_into(92e-6, i_q);
+        println!("i_q {i_q} A: bus peaked at {highest:.1} V");
+        assert_eq!(rig.drive.state(), State::Faulted, "peak {highest} V");
+        assert!(rig.drive.faults().contains(Fault::OverVoltage));
+    }
+}
+
+// --- Every way to turn off ---
+
+#[test]
+fn hardware_break_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.raw.hardware_break = true;
+    assert_eq!(rig.ticks_to_off(1), 1);
+    assert!(!rig.out.clear_break, "the break must not be cleared by itself");
+    rig.assert_latched(Fault::HardwareBreak, |r| r.raw.hardware_break = false);
+}
+
+#[test]
+fn break_latch_is_never_released_while_faulted() {
+    let mut rig = Rig::running(5.0);
+    rig.raw.hardware_break = true;
+    for _ in 0..24_000 {
+        rig.tick();
+        assert!(!rig.out.clear_break && !rig.bridge_on());
+    }
+}
+
+#[test]
+fn driver_fault_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.raw.driver_fault = true;
+    assert_eq!(rig.ticks_to_off(1), 1);
+    rig.assert_latched(Fault::GateDriver, |r| r.raw.driver_fault = false);
+}
+
+#[test]
+fn overcurrent_latches() {
+    // A winding short: the real inductance is far below the configured one.
+    let mut rig = Rig::running(5.0);
+    rig.motor.i_abc = [80.0, -40.0, -40.0];
+    let off = rig.ticks_to_off(1);
+    assert_eq!(off, 1);
+    rig.assert_latched(Fault::OverCurrent, |_| {});
+}
+
+#[test]
+fn overcurrent_is_caught_on_every_leg_and_sign() {
+    for leg in 0..3 {
+        for sign in [1.0, -1.0] {
+            let mut rig = Rig::running(5.0);
+            rig.motor.i_abc = [-40.0 * sign; 3];
+            rig.motor.i_abc[leg] = 80.0 * sign;
+            rig.ticks_to_off(1);
+            assert!(rig.drive.faults().contains(Fault::OverCurrent), "leg {leg} sign {sign}");
+        }
+    }
+}
+
+#[test]
+fn overvoltage_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.v_bus = 57.0;
+    assert_eq!(rig.ticks_to_off(2), 2);
+    assert!(rig.out.brake > 0.0, "the brake must keep working after a fault");
+    rig.assert_latched(Fault::OverVoltage, |r| r.v_bus = 48.0);
+}
+
+#[test]
+fn undervoltage_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.v_bus = 18.0;
+    assert_eq!(rig.ticks_to_off(24), 24);
+    rig.assert_latched(Fault::UnderVoltage, |r| r.v_bus = 48.0);
+}
+
+#[test]
+fn overtemperature_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.raw.temperature = a27::counts::temperature(105.0);
+    rig.ticks_to_off(2400);
+    rig.assert_latched(Fault::OverTemperature, |r| r.raw.temperature = a27::counts::temperature(30.0));
+}
+
+#[test]
+fn broken_temperature_sensor_latches() {
+    for counts in [0, 4095] {
+        let mut rig = Rig::running(5.0);
+        rig.raw.temperature = counts;
+        rig.ticks_to_off(2400);
+        let faults = rig.drive.faults();
+        // A short passes through "very hot" on its way to "broken".
+        assert!(faults.contains(Fault::TemperatureSensor) || faults.contains(Fault::OverTemperature));
+    }
+}
+
+#[test]
+fn encoder_loss_latches() {
+    let errors =
+        [EncoderError::NoReply, EncoderError::Crc, EncoderError::WeakMagnet, EncoderError::Sensor];
+    for error in errors {
+        let mut rig = Rig::running(5.0);
+        rig.encoder = Some(Err(error));
+        // Three misses are ridden through, the fourth trips.
+        assert_eq!(rig.ticks_to_off(4), 4);
+        rig.assert_latched(Fault::EncoderLost, |r| r.encoder = None);
+    }
+}
+
+#[test]
+fn short_encoder_dropout_is_ridden_through() {
+    let mut rig = Rig::running(5.0);
+    rig.encoder = Some(Err(EncoderError::Crc));
+    rig.run(3.0 / a27::PWM_HZ + 1e-6);
+    rig.encoder = None;
+    rig.run(0.05);
+    assert!(rig.bridge_on());
+}
+
+#[test]
+fn silent_host_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.host_silent = true;
+    let ticks = rig.ticks_to_off(3000);
+    assert!((2400..2404).contains(&ticks), "{ticks}");
+    rig.assert_latched(Fault::CommandTimeout, |r| r.host_silent = false);
+}
+
+#[test]
+fn bad_command_latches() {
+    for bad in [f32::NAN, f32::INFINITY] {
+        let mut rig = Rig::running(5.0);
+        rig.raw.command.i_q = bad;
+        assert_eq!(rig.ticks_to_off(1), 1);
+        rig.assert_latched(Fault::BadNumber, |r| r.raw.command.i_q = 0.0);
+    }
+}
+
+#[test]
+fn overrun_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.raw.overrun = true;
+    assert_eq!(rig.ticks_to_off(1), 1);
+    rig.assert_latched(Fault::Overrun, |r| r.raw.overrun = false);
+}
+
+#[test]
+fn lost_clock_latches() {
+    let mut rig = Rig::running(5.0);
+    rig.raw.clock_ok = false;
+    assert_eq!(rig.ticks_to_off(1), 1);
+    rig.assert_latched(Fault::Clock, |r| r.raw.clock_ok = true);
+}
+
+/// A host that holds clear_faults high must not turn a latch into a retry.
+#[test]
+fn holding_clear_does_not_auto_clear() {
+    let mut rig = Rig::ready();
+    rig.raw.command.clear_faults = true;
+    rig.run(0.01);
+    rig.raw.driver_fault = true;
+    rig.tick();
+    rig.raw.driver_fault = false;
+    rig.run(0.5);
+    assert_eq!(rig.drive.state(), State::Faulted);
+}
+
+#[test]
+fn open_input_latches() {
+    let mut rig = Rig::new();
+    rig.raw.battery = Some(a27::counts::bus_voltage(48.0));
+    rig.run(0.3);
+    rig.start(5.0);
+    rig.raw.battery = Some(a27::counts::bus_voltage(44.0));
+    assert_eq!(rig.ticks_to_off(240), 240);
+    rig.assert_latched(Fault::InputOpen, |r| r.raw.battery = Some(a27::counts::bus_voltage(48.0)));
+}
+
+#[test]
+fn watchdog_reset_needs_a_clear() {
+    let mut rig = Rig::with(config(), ResetCause::Watchdog);
+    rig.raw.command.enable = true;
+    rig.tick();
+    rig.assert_latched(Fault::Watchdog, |_| {});
+}
+
+// --- Configuration ---
+
+#[test]
+fn unsafe_configurations_are_rejected() {
+    type Spoil = fn(&mut Config);
+    let cases: [(Spoil, ConfigError); 9] = [
+        (|c| c.motor.pole_pairs = 0, ConfigError::Motor),
+        (|c| c.motor.phase_resistance = f32::NAN, ConfigError::Motor),
+        (|c| c.current_bandwidth = 1e6, ConfigError::Loop),
+        (|c| c.limits.current_trip = 75.0, ConfigError::Current),
+        (|c| c.limits.current_peak = 68.0, ConfigError::Current),
+        (|c| c.limits.bus_over = 61.0, ConfigError::Bus),
+        (|c| c.limits.bus_over = f32::NAN, ConfigError::Bus),
+        (|c| c.limits.regen_taper = (52.0, 57.0), ConfigError::Bus),
+        (|c| c.limits.temperature = (100.0, 85.0), ConfigError::Temperature),
+    ];
+    for (n, (spoil, want)) in cases.into_iter().enumerate() {
+        let mut cfg = config();
+        spoil(&mut cfg);
+        assert_eq!(Drive::new(cfg, ResetCause::Normal).err(), Some(want), "case {n}");
+    }
+}

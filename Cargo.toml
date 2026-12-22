@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/torc-protocol",
     "crates/torc-foc",
+    "crates/torc-control",
     "crates/torc-node",
     "crates/torc-brain",
     "crates/torc-cli",
@@ -21,6 +22,7 @@ repository = "https://github.com/ecto/torc"
 [workspace.dependencies]
 torc-protocol = { path = "crates/torc-protocol" }
 torc-foc = { path = "crates/torc-foc" }
+torc-control = { path = "crates/torc-control" }
 torc-node = { path = "crates/torc-node" }
 torc-brain = { path = "crates/torc-brain" }
 serde = { version = "1", default-features = false, features = ["derive"] }
