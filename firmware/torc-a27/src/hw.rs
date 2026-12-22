@@ -519,7 +519,7 @@ fn finish_encoder() -> Result<u32, EncoderError> {
     if got < reply.len() {
         return Err(EncoderError::NoReply);
     }
-    encoder::parse([reply[1], reply[2]])
+    encoder::parse(reply)
 }
 
 /// Send one frame to the gate driver without waiting: 13 µs at 1.25 MHz.
