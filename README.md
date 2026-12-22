@@ -452,6 +452,8 @@ reference board designs in `boards/` (CERN-OHL-P-2.0 licensed):
 
 compare: a VESC 75/300 is $120.
 
+**motor controller boards A25, A26 and A27 must not be ordered or built.** see [`hardware/DO-NOT-ORDER.md`](hardware/DO-NOT-ORDER.md).
+
 ---
 
 ## quick start
