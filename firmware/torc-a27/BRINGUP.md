@@ -228,9 +228,9 @@ Thermocouples on the hottest FET, on U1 and next to the temperature sensor.
 | Wrong angle and overspeed faults | 7 | done, simulated |
 | Current along a fixed angle | 7.2 | done, simulated |
 | Limits for the bench: arms at 26 V, low trip and current limits | 4 to 7 | done, simulated |
-| Bus calibration stored per board | 4 | read and used, simulated. The tool to write it is missing |
-| A tool on the computer: sends commands, shows and records all frames | 4 on | not started |
-| Motor data and "angle checked" from outside the repository | 6, 7 | read and checked, simulated. The tool to write it is missing |
+| Bus calibration stored per board | 4 | done, simulated. `torc-bench new` makes the record |
+| A tool on the computer: sends commands, shows and records all frames | 4 on | [torc-bench](../torc-bench/README.md), simulated. Its CAN socket is only compiled |
+| Motor data and "angle checked" from outside the repository | 6, 7 | done, simulated. `torc-bench new` and `angle` |
 | Encoder self-calibration: start it, show its state | 7.0 | not started |
 | A current limit per motor that ends a stall in time | 7, 9 | done, simulated. One value for the whole winding, starts cold after a reset |
 | Pins, shunt values, gains, trip latch | 2 on | waits for the final netlist |

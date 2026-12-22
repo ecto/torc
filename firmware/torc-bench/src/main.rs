@@ -1,0 +1,240 @@
+//! See `--help` and README.md.
+
+#[cfg(target_os = "linux")]
+fn main() -> std::process::ExitCode {
+    app::main()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("torc-bench needs Linux SocketCAN");
+}
+
+#[cfg(target_os = "linux")]
+mod app {
+    use clap::{Args, Parser, Subcommand};
+    use std::fs::{self, OpenOptions};
+    use std::io::{self, BufWriter, Write};
+    use std::path::PathBuf;
+    use std::process::ExitCode;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    use torc_bench::link::{Bus, Error, Link, View};
+    use torc_bench::{file, frames, socket::Socket, steps};
+    use torc_control::record::Record;
+
+    /// Bench tool for torc A2.7. Sends nothing unless a command says so, and asks first.
+    #[derive(Parser)]
+    struct Cli {
+        #[command(subcommand)]
+        what: What,
+    }
+
+    #[derive(Args)]
+    struct Wire {
+        /// CAN interface, up at 1 Mbit/s
+        #[arg(long, default_value = "can0")]
+        can: String,
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(0..=127))]
+        node: u8,
+        /// Write every frame, both ways, to this new CSV file
+        #[arg(long)]
+        log: Option<PathBuf>,
+    }
+
+    #[derive(Subcommand)]
+    enum What {
+        /// Show what the drive reports. Sends nothing.
+        Watch {
+            #[command(flatten)]
+            wire: Wire,
+        },
+        /// Torque current for a time. THE MOTOR TURNS.
+        Torque {
+            #[command(flatten)]
+            wire: Wire,
+            #[arg(allow_negative_numbers = true)]
+            amps: f32,
+            seconds: f32,
+        },
+        /// Find and check the encoder's mounting (bench build), and store it. THE MOTOR TURNS.
+        Angle {
+            #[command(flatten)]
+            wire: Wire,
+            record: PathBuf,
+            #[arg(long, default_value_t = 2.0)]
+            amps: f32,
+        },
+        /// Make a record for a board with its motor. Sends nothing.
+        New {
+            record: PathBuf,
+            /// Motor values, see README.md. Keep them out of the public repository.
+            #[arg(long)]
+            motor: PathBuf,
+            /// The chip's serial number: three words of hex from 0x1FFF7590
+            #[arg(long)]
+            chip: String,
+            /// True bus voltage over the one the drive reports
+            #[arg(long)]
+            bus_scale: f32,
+        },
+        /// Show a record. Sends nothing.
+        Show { record: PathBuf },
+        /// Take back "angle checked": the encoder, board or wiring changed, or the
+        /// encoder calibrated itself. A new motor needs a new record. Sends nothing.
+        Clear { record: PathBuf },
+    }
+
+    static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+    extern "C" fn interrupt(_: libc::c_int) {
+        INTERRUPTED.store(true, Ordering::Relaxed);
+    }
+
+    pub fn main() -> ExitCode {
+        match run(Cli::parse().what) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+
+    fn open(wire: &Wire) -> Result<Link<'static, Socket>, Error> {
+        let handler = interrupt as extern "C" fn(libc::c_int);
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: the handler only stores to an atomic.
+            unsafe { libc::signal(signal, handler as libc::sighandler_t) };
+        }
+        let log = match &wire.log {
+            Some(path) => {
+                let mut log = BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
+                writeln!(log, "seconds,way,id,data")?;
+                Some(Box::new(log) as Box<dyn Write>)
+            }
+            None => None,
+        };
+        Ok(Link::new(Socket::open(&wire.can)?, wire.node, &INTERRUPTED, log))
+    }
+
+    fn line(v: &View) -> String {
+        format!(
+            "{:?}{} | {:.1} V | {} °C | {:.2} A | {:.1} rad/s | encoder {:.4} | tick {} | faults: {}",
+            v.state,
+            if v.bench { " (bench)" } else { "" },
+            v.v_bus,
+            v.temperature.map_or("?".into(), |t| t.to_string()),
+            v.i_q,
+            v.speed,
+            v.encoder as f64 / 4_294_967_296.0,
+            v.longest_tick,
+            frames::fault_names(v.faults),
+        )
+    }
+
+    fn ask(question: &str) -> Result<String, Error> {
+        print!("{question} ");
+        io::stdout().flush()?;
+        let mut answer = String::new();
+        io::stdin().read_line(&mut answer)?;
+        Ok(answer.trim().to_string())
+    }
+
+    fn agree(question: &str) -> Result<(), Error> {
+        match ask(&format!("{question} Type yes:"))?.as_str() {
+            "yes" => Ok(()),
+            _ => Err(Error::Refused("nothing done".into())),
+        }
+    }
+
+    /// The motor in front of the person, not the one the file was made for.
+    fn same_motor(record: &Record) -> Result<(), Error> {
+        let serial = file::parse_serial(&ask("Serial number on the motor:")?)?;
+        if serial != record.motor_serial {
+            return Err(Error::Refused("this record is for another motor. Make a new one".into()));
+        }
+        Ok(())
+    }
+
+    fn state<B: Bus>(link: &mut Link<B>) -> Result<(), Error> {
+        link.find()?;
+        println!("{}", line(link.view()));
+        Ok(())
+    }
+
+    fn run(what: What) -> Result<(), Error> {
+        match what {
+            What::Watch { wire } => {
+                let mut link = open(&wire)?;
+                state(&mut link)?;
+                loop {
+                    match link.listen(Duration::from_millis(500)) {
+                        Err(Error::Interrupted) => return Ok(()),
+                        other => other?,
+                    }
+                    println!("{}", line(link.view()));
+                }
+            }
+            What::Torque { wire, amps, seconds } => {
+                if !(amps.abs() <= 30.0 && seconds > 0.0 && seconds <= 60.0) {
+                    return Err(Error::Refused("at most 30 A and 60 s".into()));
+                }
+                let mut link = open(&wire)?;
+                state(&mut link)?;
+                agree(&format!("{amps} A for {seconds} s. The motor turns."))?;
+                let done = steps::torque(&mut link, amps, Duration::from_secs_f32(seconds));
+                println!("{}", line(link.view()));
+                done
+            }
+            What::Angle { wire, record: path, amps } => {
+                if !(amps > 0.0 && amps <= torc_control::bench::MAX_CURRENT) {
+                    return Err(Error::Refused(format!("at most {} A", torc_control::bench::MAX_CURRENT)));
+                }
+                let mut record = file::read(&path)?;
+                same_motor(&record)?;
+                let mut link = open(&wire)?;
+                state(&mut link)?;
+                println!("Turn the shaft FORWARDS by hand, a quarter turn or more. The bridge is off.");
+                let counts_down = steps::hand_direction(&mut link, Duration::from_secs(60))?;
+                println!("The encoder counts {}. Let go of the shaft.", if counts_down { "down" } else { "up" });
+                agree(&format!("Two runs of 9 s with {amps} A along a fixed angle. The motor turns."))?;
+                steps::check_angle(&mut link, &mut record, counts_down, amps)?;
+                print!("Both runs agree.\n{}", file::show(&record));
+                agree(&format!("Write this to {}?", path.display()))?;
+                file::write(&path, &record, true)?;
+                done(&path);
+                Ok(())
+            }
+            What::New { record: path, motor, chip, bus_scale } => {
+                let config = file::parse_motor(&fs::read_to_string(motor)?, bus_scale)?;
+                let chip = file::parse_chip(&chip)?;
+                let serial = file::parse_serial(&ask("Serial number on the motor:")?)?;
+                let record = Record::new(&config, chip, serial);
+                print!("{}", file::show(&record));
+                agree(&format!("Write this to {}?", path.display()))?;
+                file::write(&path, &record, false)?;
+                done(&path);
+                Ok(())
+            }
+            What::Show { record } => {
+                print!("{}", file::show(&file::read(&record)?));
+                Ok(())
+            }
+            What::Clear { record: path } => {
+                let mut record = file::read(&path)?;
+                same_motor(&record)?;
+                record.void_angle();
+                print!("{}", file::show(&record));
+                agree(&format!("Write this to {}?", path.display()))?;
+                file::write(&path, &record, true)?;
+                done(&path);
+                Ok(())
+            }
+        }
+    }
+
+    fn done(path: &std::path::Path) {
+        println!("Written. The board does not have it yet: put {} into its flash at 0x0801F800 with the debug probe.", path.display());
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "torc-bench"
+description = "Computer side of the torc A2.7 bench: watch, drive, find the encoder's mounting, make the motor record."
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ecto/torc"
+
+# Not part of the root workspace, like the firmware whose messages it shares.
+[workspace]
+
+[dependencies]
+torc-control = { path = "../../crates/torc-control", features = ["bench"] }
+torc-foc = { path = "../../crates/torc-foc" }
+torc-a27-firmware = { path = "../torc-a27", features = ["bench"] }
+clap = { version = "4", features = ["derive"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+torc-motor-model = { path = "../../sim/motor-model" }

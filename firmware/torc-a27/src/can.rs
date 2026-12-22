@@ -1,5 +1,5 @@
-//! CAN messages: classic frames, 1 Mbit/s, 11-bit identifiers. PROPOSAL, no
-//! host speaks it yet.
+//! CAN messages: classic frames, 1 Mbit/s, 11-bit identifiers. PROPOSAL, so
+//! far only `torc-bench` speaks it.
 //!
 //! | id           | dir | bytes                                                       |
 //! |--------------|-----|-------------------------------------------------------------|
