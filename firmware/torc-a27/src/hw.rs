@@ -21,6 +21,15 @@ static COMMAND: Mutex<Cell<Command>> =
     Mutex::new(Cell::new(Command { seq: 0, enable: false, clear_faults: false, i_q: 0.0 }));
 #[cfg(feature = "bench")]
 static FIXED: Mutex<Cell<Option<torc_control::bench::FixedAngle>>> = Mutex::new(Cell::new(None));
+#[cfg(feature = "bench")]
+static CALIBRATE: Mutex<Cell<Option<crate::calibration::Request>>> = Mutex::new(Cell::new(None));
+#[cfg(feature = "bench")]
+static PROGRESS: Mutex<Cell<crate::calibration::Progress>> = Mutex::new(Cell::new(crate::calibration::Progress {
+    range: None,
+    status: None,
+    started: false,
+    blocked: false,
+}));
 static REPORT_WANTED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 static REPORT: Mutex<Cell<Option<(Telemetry, u32)>>> = Mutex::new(Cell::new(None));
 /// PWM periods completed. The watchdog is only fed while this moves.
@@ -445,6 +454,8 @@ fn can_bus() {
         can::COMMAND_ID,
         #[cfg(feature = "bench")]
         can::bench::FIXED_ID,
+        #[cfg(feature = "bench")]
+        can::bench::CALIBRATE_ID,
     ];
     for (n, id) in filters.into_iter().enumerate() {
         let id = (id + settings::NODE as u16) as u32;
@@ -555,6 +566,41 @@ fn finish_driver_frame() -> Option<u16> {
     reply
 }
 
+/// Send one register frame to the encoder without waiting: 24 bits, 2.4 µs.
+#[cfg(feature = "bench")]
+#[inline(never)]
+#[link_section = ".text.bench"]
+fn start_register_frame(frame: [u8; 3]) {
+    SPI1.cr1().modify(|w| w.set_spe(false));
+    SPI1.cr2().write(|w| {
+        w.set_ds(spi::Ds::BITS8);
+        w.set_frxth(spi::Frxth::QUARTER);
+    });
+    SPI1.cr1().write_value(reg::encoder_spi());
+    set(pins::ENCODER_CS, false);
+    cortex_m::asm::delay(SELECT_DELAY);
+    for byte in frame {
+        SPI1.dr8().write_value(byte);
+    }
+}
+
+/// Collect the reply in the next period and go back to reading angles.
+#[cfg(feature = "bench")]
+#[inline(never)]
+#[link_section = ".text.bench"]
+fn finish_register_frame() -> Option<[u8; 3]> {
+    let mut reply = [0; 3];
+    let done = reply.iter_mut().all(|byte| {
+        let ready = (0..SPI_ROUNDS).any(|_| SPI1.sr().read().rxne());
+        *byte = if ready { SPI1.dr8().read() } else { 0 };
+        ready
+    });
+    set(pins::ENCODER_CS, true);
+    spi_mode(reg::encoder_spi());
+    cortex_m::asm::delay(SELECT_DELAY);
+    done.then_some(reply)
+}
+
 // ------------------------------------------------------------------- slow inputs
 
 /// Temperature and battery voltage, converted in turn between the fast samples.
@@ -619,6 +665,10 @@ struct Control {
     overrun: bool,
     last_start: Option<u32>,
     longest: u32,
+    #[cfg(feature = "bench")]
+    calibration: crate::calibration::Calibration,
+    #[cfg(feature = "bench")]
+    register_frame: bool,
 }
 
 fn arm_sequence(sequence: sampling::Sequence) {
@@ -650,6 +700,8 @@ impl Control {
 
         let reply = if self.driver_frame { finish_driver_frame() } else { None };
         self.driver_frame = false;
+        #[cfg(feature = "bench")]
+        let register = if self.register_frame { finish_register_frame() } else { None };
         start_encoder();
 
         // Off within about 2 µs of the sample, not at the end of the tick. The
@@ -661,7 +713,13 @@ impl Control {
         // While that runs: everything that does not need the angle.
         self.report();
         self.slow.poll();
-        let command = free(|cs| COMMAND.borrow(cs).get());
+        #[cfg_attr(not(feature = "bench"), allow(unused_mut))]
+        let mut command = free(|cs| COMMAND.borrow(cs).get());
+        // Before and after a calibration the encoder needs a power cycle.
+        #[cfg(feature = "bench")]
+        if !self.calibration.allows_bridge() {
+            command.enable = false;
+        }
         let healthy = is_high(pins::DRIVER_FAULT);
         let frame = self.configurator.step(self.driver_enabled, healthy, reply);
         // The second pair of conversions ends 1.8 µs after the first.
@@ -715,6 +773,29 @@ impl Control {
         if let Some(frame) = frame {
             start_driver_frame(frame);
             self.driver_frame = true;
+        }
+        #[cfg(feature = "bench")]
+        {
+            self.register_frame = false;
+            // Nothing to do with the bridge on, and no time to waste.
+            if !self.bridge_on {
+                if let Some(request) = free(|cs| CALIBRATE.borrow(cs).get()) {
+                    self.calibrate(request, register);
+                }
+            }
+        }
+    }
+
+    /// After the duties are written, so it is not in the way of the bridge.
+    #[cfg(feature = "bench")]
+    #[inline(never)]
+    #[link_section = ".text.bench"]
+    fn calibrate(&mut self, request: crate::calibration::Request, reply: Option<[u8; 3]>) {
+        let frame = self.calibration.step(Some(request), !self.driver_frame, reply);
+        free(|cs| PROGRESS.borrow(cs).set(self.calibration.progress()));
+        self.register_frame = frame.is_some();
+        if let Some(frame) = frame {
+            start_register_frame(frame);
         }
     }
 
@@ -807,6 +888,10 @@ pub fn run(drive: Drive, external_clock: bool, mut core: cortex_m::Peripherals) 
         overrun: false,
         last_start: None,
         longest: 0,
+        #[cfg(feature = "bench")]
+        calibration: Default::default(),
+        #[cfg(feature = "bench")]
+        register_frame: false,
     };
     free(|cs| CONTROL.borrow(cs).replace(Some(control)));
     // Nothing may interrupt the PWM interrupt except NMI and faults.
@@ -868,7 +953,11 @@ fn main_loop(external_clock: bool) -> ! {
                     send(can::MOTION_ID, can::motion(&telemetry, longest));
                     // The three transmit buffers are just enough.
                     #[cfg(feature = "bench")]
-                    send(can::bench::ENCODER_ID, can::bench::encoder(&telemetry));
+                    if free(|cs| CALIBRATE.borrow(cs).get()).is_some() {
+                        send(can::bench::PROGRESS_ID, can::bench::progress(&free(|cs| PROGRESS.borrow(cs).get())));
+                    } else {
+                        send(can::bench::ENCODER_ID, can::bench::encoder(&telemetry));
+                    }
                 }
             }
         }
@@ -899,6 +988,13 @@ fn receive() {
     if id == can::bench::FIXED_ID + settings::NODE as u16 {
         if let Some(request) = data.get(..length).and_then(can::bench::fixed_angle) {
             free(|cs| FIXED.borrow(cs).set(Some(request)));
+        }
+        return;
+    }
+    #[cfg(feature = "bench")]
+    if id == can::bench::CALIBRATE_ID + settings::NODE as u16 {
+        if let Some(request) = data.get(..length).and_then(can::bench::calibrate) {
+            free(|cs| CALIBRATE.borrow(cs).set(Some(request)));
         }
         return;
     }

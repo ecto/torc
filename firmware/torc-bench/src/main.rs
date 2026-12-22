@@ -20,7 +20,7 @@ mod app {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
     use torc_bench::link::{Bus, Error, Link, View};
-    use torc_bench::{file, frames, socket::Socket, steps};
+    use torc_bench::{file, frames, socket::Socket, steps, steps::Moment};
     use torc_control::record::Record;
 
     /// Bench tool for torc A2.7. Sends nothing unless a command says so, and asks first.
@@ -65,6 +65,15 @@ mod app {
             #[arg(long, default_value_t = 2.0)]
             amps: f32,
         },
+        /// The encoder's self-calibration (bench build). SOMEBODY TURNS THE SHAFT from
+        /// outside, the bridge stays off. Takes back "angle checked".
+        Calibrate {
+            #[command(flatten)]
+            wire: Wire,
+            record: PathBuf,
+            #[arg(long)]
+            encoder: Encoder,
+        },
         /// Make a record for a board with its motor. Sends nothing.
         New {
             record: PathBuf,
@@ -85,6 +94,12 @@ mod app {
         Clear { record: PathBuf },
     }
 
+    #[derive(Clone, Copy, clap::ValueEnum)]
+    enum Encoder {
+        Mt6826s,
+        Mt6835,
+    }
+
     static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
     extern "C" fn interrupt(_: libc::c_int) {
@@ -92,6 +107,11 @@ mod app {
     }
 
     pub fn main() -> ExitCode {
+        let handler = interrupt as extern "C" fn(libc::c_int);
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: the handler only stores to an atomic.
+            unsafe { libc::signal(signal, handler as libc::sighandler_t) };
+        }
         match run(Cli::parse().what) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -102,11 +122,6 @@ mod app {
     }
 
     fn open(wire: &Wire) -> Result<Link<'static, Socket>, Error> {
-        let handler = interrupt as extern "C" fn(libc::c_int);
-        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-            // SAFETY: the handler only stores to an atomic.
-            unsafe { libc::signal(signal, handler as libc::sighandler_t) };
-        }
         let log = match &wire.log {
             Some(path) => {
                 let mut log = BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
@@ -133,12 +148,39 @@ mod app {
         )
     }
 
+    /// One line from the keyboard. Unlike `read_line` it ends at once on Ctrl-C.
     fn ask(question: &str) -> Result<String, Error> {
         print!("{question} ");
         io::stdout().flush()?;
-        let mut answer = String::new();
-        io::stdin().read_line(&mut answer)?;
-        Ok(answer.trim().to_string())
+        let mut answer = vec![];
+        loop {
+            if INTERRUPTED.load(Ordering::Relaxed) {
+                println!();
+                return Err(Error::Interrupted);
+            }
+            let mut poll = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
+            let mut byte = 0u8;
+            // SAFETY: one `pollfd`, and one byte to read into. Not through `io::stdin`,
+            // whose buffer would hide the rest of the input from `poll`. The time
+            // limit covers a signal that comes just before `poll`.
+            let got = unsafe {
+                match libc::poll(&mut poll, 1, 200) {
+                    n if n > 0 => libc::read(libc::STDIN_FILENO, (&raw mut byte).cast(), 1),
+                    0 => continue,
+                    _ => -1,
+                }
+            };
+            match got {
+                1 if byte != b'\n' => answer.push(byte),
+                n if n >= 0 => return Ok(String::from_utf8_lossy(&answer).trim().to_string()),
+                _ => {
+                    let e = io::Error::last_os_error();
+                    if e.kind() != io::ErrorKind::Interrupted {
+                        return Err(e.into());
+                    }
+                }
+            }
+        }
     }
 
     fn agree(question: &str) -> Result<(), Error> {
@@ -204,6 +246,38 @@ mod app {
                 agree(&format!("Write this to {}?", path.display()))?;
                 file::write(&path, &record, true)?;
                 done(&path);
+                Ok(())
+            }
+            What::Calibrate { wire, record: path, encoder } => {
+                let mut record = file::read(&path)?;
+                same_motor(&record)?;
+                let mut link = open(&wire)?;
+                state(&mut link)?;
+                println!("The bridge stays off until the board is powered off and on. Its angle shifts, so");
+                println!("\"angle checked\" is taken back in {} when it starts.", path.display());
+                agree("Calibrate the encoder?")?;
+                let encoder = match encoder {
+                    Encoder::Mt6826s => steps::Encoder::Mt6826s,
+                    Encoder::Mt6835 => steps::Encoder::Mt6835,
+                };
+                let result = steps::calibrate(&mut link, encoder, |moment| {
+                    match moment {
+                        Moment::Turn(low, high) => println!("Turn the shaft steadily, {low:.0} to {high:.0} rpm at the MOTOR, and keep going."),
+                        Moment::Starting => {
+                            record.void_angle();
+                            file::write(&path, &record, true)?;
+                            println!("\"Angle checked\" is taken back.");
+                        }
+                        Moment::ConnectPin => println!("Connect the CAL_EN pad to 3.3 V now. Keep turning."),
+                        Moment::Running => println!("Calibrating. Keep turning."),
+                        Moment::Storing => println!("Done. Wait, the encoder stores the result."),
+                    }
+                    Ok(())
+                });
+                println!("{}", line(link.view()));
+                result?;
+                println!("Stop the shaft, take CAL_EN off 3.3 V if it was connected, and power the board off and on.");
+                println!("Then find the angle again. The board's flash may still hold the old record.");
                 Ok(())
             }
             What::New { record: path, motor, chip, bus_scale } => {

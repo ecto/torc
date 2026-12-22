@@ -1,5 +1,6 @@
 //! The other end of `torc_a27_firmware::can`.
 
+use torc_a27_firmware::calibration::Progress;
 use torc_a27_firmware::can::{bench, COMMAND_ID, MOTION_ID, STATUS_ID};
 use torc_control::{Fault, Faults, State};
 
@@ -35,11 +36,17 @@ pub fn fixed_angle(node: u8, seq: u8, turn: f32, amps: f32) -> Frame {
     Frame::new(bench::FIXED_ID + node as u16, &[seq, a0, a1, c0, c1])
 }
 
+/// Ask about the encoder's calibration, or start it.
+pub fn calibrate(node: u8, seq: u8, start: bool) -> Frame {
+    Frame::new(bench::CALIBRATE_ID + node as u16, &[seq, start as u8])
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Report {
     Status { state: State, checks: u8, temperature: Option<i8>, faults: u16, v_bus: f32, i_q: f32 },
     Motion { speed: f32, i_q_ref: f32, longest_tick: u32, faults: u32, bench: bool },
     Encoder { encoder: u32, i_d: f32, v_d: f32 },
+    Calibration(Progress),
 }
 
 /// What `node` says, or `None` for anything else on the bus.
@@ -68,6 +75,10 @@ pub fn report(node: u8, frame: &Frame) -> Option<Report> {
             i_d: centi(e, f),
             v_d: centi(g, h),
         },
+        bench::PROGRESS_ID => {
+            let known = |x: u8| (x != 255).then_some(x);
+            Report::Calibration(Progress { range: known(a), status: known(b), started: c & 1 != 0, blocked: c & 2 != 0 })
+        }
         _ => return None,
     })
 }
@@ -132,6 +143,15 @@ mod tests {
         let Report::Encoder { encoder, i_d, v_d } = read(bench::ENCODER_ID, bench::encoder(&t)) else { panic!() };
         assert!(encoder == 0x1234_5678 && (i_d - 1.5).abs() < 0.02 && (v_d - 0.25).abs() < 0.02);
         assert_eq!(report(6, &Frame::new(STATUS_ID + 5, &[0; 8])), None);
+    }
+
+    #[test]
+    fn calibration_goes_both_ways() {
+        use torc_a27_firmware::calibration::Request;
+        assert_eq!(bench::calibrate(calibrate(3, 9, true).bytes()), Some(Request { seq: 9, start: true }));
+        for p in [Progress { range: Some(3), status: Some(2), started: true, blocked: true }, Progress::default()] {
+            assert_eq!(report(5, &Frame::new(bench::PROGRESS_ID + 5, &bench::progress(&p))), Some(Report::Calibration(p)));
+        }
     }
 
     #[test]

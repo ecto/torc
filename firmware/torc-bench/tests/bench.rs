@@ -8,10 +8,11 @@ use std::io;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use torc_a27_firmware::calibration::{Calibration, Request};
 use torc_a27_firmware::{can, settings};
 use torc_bench::frames::Frame;
 use torc_bench::link::{Ask, Bus, Error, Link};
-use torc_bench::steps;
+use torc_bench::steps::{self, Encoder, Moment};
 use torc_control::record::Record;
 use torc_control::{a27, bench::FixedAngle, *};
 use torc_motor_model::MotorSim;
@@ -39,6 +40,16 @@ struct Board {
     starts: u32,
     slipped: f32,
     fault: bool,
+    calibration: Calibration,
+    calibrate: Option<Request>,
+    register_reply: Option<[u8; 3]>,
+    /// The encoder's status, key and turns since it started [turns].
+    status: u8,
+    key: u8,
+    turned: f32,
+    /// It fails, or its line dies, after a few turns.
+    fails: bool,
+    dies: bool,
     /// The board stops talking, or the adapter stops sending.
     mute: bool,
     send_fails: bool,
@@ -64,6 +75,14 @@ impl Board {
             starts: 0,
             slipped: 0.0,
             fault: false,
+            calibration: Calibration::default(),
+            calibrate: None,
+            register_reply: None,
+            status: 0,
+            key: 0,
+            turned: 0.0,
+            fails: false,
+            dies: false,
             mute: false,
             send_fails: false,
         };
@@ -114,7 +133,7 @@ impl Board {
             driver_ready: self.out.driver_enable,
             clock_ok: true,
             overrun: false,
-            command: self.command,
+            command: Command { enable: self.command.enable && self.calibration.allows_bridge(), ..self.command },
         };
         self.drive.fix_angle(self.fixed);
         let was_on = self.on();
@@ -127,12 +146,43 @@ impl Board {
                 self.slipped = 0.05;
             }
         }
+        let frame = self.calibration.step(self.calibrate, !self.on(), self.register_reply.take());
+        self.register_reply = frame.map(|f| self.register(f));
+        if self.status == 1 {
+            self.turned += self.hand.abs() / TAU * a27::DT;
+            if self.turned > 5.0 && self.fails {
+                self.status = 2;
+            } else if self.turned > 18.0 {
+                self.status = 3;
+            }
+        }
         self.ticks += 1;
         if self.ticks % 240 == 0 && !self.mute {
             let t = self.drive.telemetry();
             self.replies.push_back(Frame::new(can::STATUS_ID + NODE as u16, &can::status(&t)));
             self.replies.push_back(Frame::new(can::MOTION_ID + NODE as u16, &can::motion(&t, 2800)));
-            self.replies.push_back(Frame::new(can::bench::ENCODER_ID + NODE as u16, &can::bench::encoder(&t)));
+            self.replies.push_back(if self.calibrate.is_some() {
+                Frame::new(can::bench::PROGRESS_ID + NODE as u16, &can::bench::progress(&self.calibration.progress()))
+            } else {
+                Frame::new(can::bench::ENCODER_ID + NODE as u16, &can::bench::encoder(&t))
+            });
+        }
+    }
+
+    /// The encoder's registers, as its data sheet lays them out.
+    fn register(&mut self, frame: [u8; 3]) -> [u8; 3] {
+        if self.dies && self.turned > 5.0 {
+            return [0xFF; 3];
+        }
+        match frame {
+            [0x30, 0x0E, _] => [0, 0, 0x35],
+            [0x31, 0x13, _] => [0, 0, self.status << 6 | 0x15],
+            [0x61, 0x55, key] => {
+                self.key = key;
+                self.status = (key == 0x5E) as u8;
+                [0; 3]
+            }
+            _ => panic!("{frame:x?}"),
         }
     }
 
@@ -173,6 +223,8 @@ impl Bus for Wire {
             board.command = can::command(frame.bytes()).expect("a command the firmware accepts");
         } else if frame.id == can::bench::FIXED_ID + NODE as u16 {
             board.fixed = can::bench::fixed_angle(frame.bytes());
+        } else if frame.id == can::bench::CALIBRATE_ID + NODE as u16 {
+            board.calibrate = can::bench::calibrate(frame.bytes());
         } else {
             panic!("{frame:?}");
         }
@@ -382,4 +434,94 @@ fn an_encoder_that_slips_between_the_runs_is_refused() {
 fn a_shaft_nobody_turns_gives_no_direction() {
     let wire = Wire::new(|_| {});
     assert!(steps::hand_direction(&mut wire.link(), Duration::from_secs(1)).is_err());
+}
+
+/// 573 rpm, from outside.
+const DRILL: f32 = 60.0;
+
+fn calibrate(wire: &Wire, encoder: Encoder) -> (Result<(), Error>, Vec<Moment>) {
+    let mut moments = vec![];
+    let result = steps::calibrate(&mut wire.link(), encoder, |m| {
+        if m == Moment::ConnectPin {
+            wire.0.borrow_mut().status = 1;
+        }
+        moments.push(m);
+        Ok(())
+    });
+    (result, moments)
+}
+
+#[test]
+fn the_encoder_calibrates_itself() {
+    use Moment::*;
+    let turn = Turn(440.0, 720.0);
+    for (encoder, want, key) in [
+        (Encoder::Mt6826s, vec![turn, Starting, Running, Storing], 0x5E),
+        (Encoder::Mt6835, vec![turn, Starting, ConnectPin, Running, Storing], 0),
+    ] {
+        let wire = Wire::new(|b| b.hand = DRILL);
+        let (result, moments) = calibrate(&wire, encoder);
+        result.unwrap();
+        assert_eq!(moments, want);
+        // Never stopped, and the MT6835 gets no write at all.
+        wire.0.borrow_mut().run(0.3);
+        assert_eq!((wire.0.borrow().key, wire.0.borrow().status), (key, 3));
+        assert_eq!(wire.0.borrow().starts, 0, "bridge never on");
+        // The bridge stays off until power-off.
+        wire.0.borrow_mut().hand = 0.0;
+        assert!(steps::torque(&mut wire.link(), 1.0, Duration::from_millis(100)).is_err());
+        assert_eq!(wire.0.borrow().starts, 0);
+        assert!(calibrate(&wire, encoder).0.unwrap_err().to_string().contains("Power off and on first"));
+    }
+}
+
+#[test]
+fn a_calibration_that_goes_wrong_is_no_success() {
+    for (change, want) in [
+        ((|b| b.fails = true) as fn(&mut Board), "failed"),
+        (|b| b.dies = true, "stopped answering"),
+    ] {
+        let wire = Wire::new(|b| {
+            b.hand = DRILL;
+            change(b);
+        });
+        let e = calibrate(&wire, Encoder::Mt6826s).0.unwrap_err().to_string();
+        assert!(e.contains(want), "{e}");
+    }
+}
+
+#[test]
+fn nothing_starts_at_the_wrong_speed() {
+    for hand in [0.0, 30.0, 90.0] {
+        let wire = Wire::new(|b| b.hand = hand);
+        let (result, moments) = calibrate(&wire, Encoder::Mt6826s);
+        assert!(result.unwrap_err().to_string().contains("Nothing was started"));
+        assert!(moments.len() == 1 && wire.0.borrow().key == 0);
+    }
+}
+
+/// The program dies in the middle: the drive cancels the calibration.
+#[test]
+fn a_dead_program_cancels_the_calibration() {
+    let wire = Wire::new(|b| b.hand = DRILL);
+    let result = steps::calibrate(&mut wire.link(), Encoder::Mt6826s, |m| match m {
+        Moment::Running => Err(Error::Interrupted),
+        _ => Ok(()),
+    });
+    assert!(result.is_err() && wire.0.borrow().status == 1);
+    wire.0.borrow_mut().run(0.15);
+    assert_eq!((wire.0.borrow().key, wire.0.borrow().status), (0, 0));
+}
+
+/// If "angle checked" cannot be taken back, nothing starts.
+#[test]
+fn no_start_without_voiding_the_angle() {
+    let wire = Wire::new(|b| b.hand = DRILL);
+    let result = steps::calibrate(&mut wire.link(), Encoder::Mt6826s, |m| match m {
+        Moment::Starting => Err(Error::Refused("disk full".into())),
+        _ => Ok(()),
+    });
+    assert!(result.is_err());
+    wire.0.borrow_mut().run(0.15);
+    assert_eq!(wire.0.borrow().key, 0);
 }
