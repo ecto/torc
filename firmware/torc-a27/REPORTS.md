@@ -93,6 +93,21 @@ keep the electronics alive, so no reset flag tells. The drive compares the suppl
 - The comparison pauses while the start test drives the VM pin, until that pin has settled.
 - Open keeps the bridge off. The firmware has that today, but without a report after a restart.
 
+**Order after every restart.** nerv keeps the first 0x480 and never overwrites it, so that
+one must carry the finished answers. Until step 6 the drive sends nothing at all:
+
+1. Read all reset flags and the brown-out level, then clear the flags.
+2. Start listening for its own number.
+3. Start test. It drives the VM pin for a moment.
+4. The VM pin is analog again and has settled, also if the start test failed.
+5. Compare supply and VM for at least 0.2 s, at the end of the listening time. If the start test
+   takes longer than the listening, the comparison still follows it.
+6. Send the first 0x480, then everything else.
+
+**It never waits for a good answer.** If the motor turns or the readings do not agree in
+step 5, the first 0x480 goes out on time with "not known". A bench build does not listen
+first, so this order does not hold there.
+
 **0x700 + node: which motor this is.** The serial number from the record, 16
 bytes of text. Byte 0 is the part, 0 to 2, then up to 7 bytes of text, the rest 0.
 All three parts go out together. After a start or restart they go as soon as the drive
