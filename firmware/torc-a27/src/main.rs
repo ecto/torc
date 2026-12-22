@@ -7,7 +7,7 @@ fn main() {}
 #[cfg(target_os = "none")]
 mod chip {
     use cortex_m_rt::{entry, exception, ExceptionFrame};
-    use torc_a27_firmware::{hw, settings};
+    use torc_a27_firmware::{clock::CORE_HZ, hw, settings};
     use torc_control::Drive;
 
     #[entry]
@@ -17,6 +17,8 @@ mod chip {
         hw::pins();
         let external_clock = hw::clocks();
         hw::start_cycle_counter(&mut core);
+        hw::led_timer();
+        hw::led(hw::Led::Fault);
         let reset = hw::reset_cause();
 
         // Wrong option bytes: CAN traffic during a reset could start the ROM
@@ -37,7 +39,8 @@ mod chip {
     /// `bit` of the cycle counter sets the speed.
     fn blink(bit: u32) -> ! {
         loop {
-            hw::led(hw::cycles() >> bit & 1 == 0);
+            cortex_m::asm::delay(CORE_HZ / 100);
+            hw::led(if hw::cycles() >> bit & 1 == 0 { hw::Led::Fault } else { hw::Led::Off });
         }
     }
 

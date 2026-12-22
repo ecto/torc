@@ -5,11 +5,11 @@ use core::cell::{Cell, RefCell};
 use cortex_m::interrupt::{free, Mutex};
 use cortex_m::peripheral::{DWT, NVIC};
 use stm32_metapac::{
-    adc::vals::SampleTime, adccommon::vals as adccommon, can::vals as fdcan, common::Reg, common::RW,
+    adc::vals::SampleTime, adccommon::vals as adccommon, bdma::vals as dma, can::vals as fdcan, common::Reg, common::RW,
     comp::vals as comp, dac::vals as dac, flash::vals::Latency, gpio::vals as gpio, gpio::Gpio,
     interrupt, iwdg::vals as iwdg, rcc::vals as rcc, spi::regs::Cr1 as SpiCr1, spi::vals as spi,
-    timer::vals as tim, Interrupt, ADC1, ADC12_COMMON, ADC2, COMP1, COMP3, COMP4, DAC3, DBGMCU,
-    FDCAN1, FDCANRAM1, FLASH, GPIOA, GPIOB, GPIOF, IWDG, PWR, RCC, SPI1, SYSCFG, TIM1, TIM4,
+    timer::vals as tim, Interrupt, ADC1, ADC12_COMMON, ADC2, COMP1, COMP3, COMP4, DAC3, DBGMCU, DMA1, DMAMUX1,
+    FDCAN1, FDCANRAM1, FLASH, GPIOA, GPIOB, GPIOF, IWDG, PWR, RCC, SPI1, SYSCFG, TIM1, TIM3, TIM4,
 };
 use torc_control::{
     Bridge, Command, Drive, EncoderError, RawInputs, ResetCause, Telemetry,
@@ -66,8 +66,50 @@ fn is_high(pin: pins::Pin) -> bool {
     port(pin.port).idr().read().0 >> pin.number & 1 != 0
 }
 
-pub fn led(on: bool) {
-    set(pins::LED, on);
+/// What the status LED shows. It keeps its colour through a reset or a hang, so
+/// a healthy firmware blinks and a steady colour never means "running".
+#[derive(Clone, Copy)]
+pub enum Led {
+    Off,
+    Healthy,
+    Fault,
+}
+
+/// Blue, and red plus green: they stay apart even if a part swaps red and green.
+/// Dim, because it is a bare LED at arm's length.
+static LED_BITS: [reg::LedBits; 3] =
+    [reg::led_bits(0, 0, 0), reg::led_bits(0, 0, 24), reg::led_bits(16, 16, 0)];
+
+/// Send a colour. Takes 31 µs in the background, without the CPU, so interrupts
+/// cannot stretch a bit. Leave at least 0.3 ms between calls.
+pub fn led(show: Led) {
+    let bits = &LED_BITS[show as usize];
+    let channel = DMA1.ch(0);
+    channel.cr().write(|w| w.set_en(false));
+    channel.par().write_value(TIM3.ccr(3).as_ptr() as u32);
+    channel.mar().write_value(bits.as_ptr() as u32);
+    channel.ndtr().write(|w| w.set_ndt(bits.len() as u16));
+    channel.cr().write(|w| {
+        w.set_dir(dma::Dir::FROM_MEMORY);
+        w.set_minc(true);
+        w.set_msize(dma::Size::BITS16);
+        w.set_psize(dma::Size::BITS16);
+        w.set_en(true);
+    });
+}
+
+/// TIM3 channel 4 makes the LED's pulses. Every period it asks DMA for the next
+/// one, and keeps the last, zero, when there are no more.
+pub fn led_timer() {
+    DMAMUX1.ccr(0).write(|w| w.set_dmareq_id(65)); // TIM3_UP, RM table 93
+    TIM3.arr().write(|w| w.set_arr(reg::LED_BIT_CYCLES - 1));
+    TIM3.ccmr_output(1).modify(|w| {
+        w.set_ocm(1, tim::Ocm::PWM_MODE1);
+        w.set_ocpe(1, true);
+    });
+    TIM3.ccer().modify(|w| w.set_cce(3, true));
+    TIM3.dier().write(|w| w.set_ude(true));
+    TIM3.cr1().modify(|w| w.set_cen(true));
 }
 
 /// Bridge, gate driver, brake and CAN off. Works from any context.
@@ -204,7 +246,12 @@ pub fn clocks() -> bool {
         w.set_tim1en(true);
         w.set_spi1en(true);
     });
+    RCC.ahb1enr().modify(|w| {
+        w.set_dma1en(true);
+        w.set_dmamux1en(true);
+    });
     RCC.apb1enr1().modify(|w| {
+        w.set_tim3en(true);
         w.set_tim4en(true);
         w.set_fdcanen(external);
     });
@@ -752,7 +799,11 @@ fn main_loop(external_clock: bool) -> ! {
                 REPORT.borrow(cs).get()
             });
             if let Some((telemetry, longest)) = report {
-                led(telemetry.faults.is_empty());
+                led(match telemetry.faults.is_empty() {
+                    false => Led::Fault,
+                    true if now >> 26 & 1 == 0 => Led::Healthy,
+                    true => Led::Off,
+                });
                 if external_clock {
                     send(can::STATUS_ID, can::status(&telemetry));
                     send(can::MOTION_ID, can::motion(&telemetry, longest));

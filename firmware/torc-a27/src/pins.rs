@@ -82,7 +82,8 @@ pub const SWCLK: Pin = pin(38, A, 14, "SWCLK", Untouched);
 /// Brake chopper, TIM4_CH1, high is on. R40 pulls it low while the chip is in
 /// reset, so no internal pull-up here.
 pub const BRAKE: Pin = pin(43, B, 6, "BRK_O", Alternate(2));
-pub const LED: Pin = pin(44, B, 7, "LED", Output(false));
+/// Data line of the addressable status LED (D6), TIM3_CH4.
+pub const LED: Pin = pin(44, B, 7, "LED", Alternate(10));
 /// Also BOOT0: the option bytes nSWBOOT0 = 0, nBOOT0 = 1 must be programmed,
 /// or CAN traffic at reset can start the ROM bootloader. Checked at start-up.
 pub const CAN_RX: Pin = pin(45, B, 8, "CAN_RX", Alternate(9));
