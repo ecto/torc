@@ -131,11 +131,16 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 
 1. **Freeze detector (part of the 30 A design):** watches for a high side that stays on too long, one timer per leg on the high-side input before the buffer. Not for a missing low side: all low sides are off in valid idle states.
    - At full modulation the high-side input is high for at most 40.1 us and low for at least 1.54 us; the low-side input is high for 0.54 us. Dead time (0.5 us) delays only rising edges (firmware, corrected).
-   - Draft: 22.6k and 2.2 nF C0G, threshold 0.68 of the 3.3 V rail, reset through 150 ohm and a BAS70. Trips after **43-63 us** (C: 1 % resistor, 5 % capacitor, 1 % threshold, 0.40 V left by the diode, 5 uA hot leakage assumed).
-   - **Not a BAT54 or similar.** Its hot leakage (50 uA assumed) charges the capacitor and could trip after 29 us, in normal running. A silicon diode leaves about 0.7 V and could trip at 40.5 us. The BAS70's hot leakage still has to be read from its data sheet.
-   - Turn-off after a freeze that starts at up to 32 A: 46 A at worst (S, 64 us timer). A freeze during an overcurrent is not covered.
+   - Draft: 22.6k and 2.2 nF C0G, threshold 0.72 of the 3.3 V rail, reset through 150 ohm and a low-leakage silicon diode (BAS416). Trips after **45-71 us** (C: 1 % resistor, 5 % capacitor, 1 % threshold, 0.55-0.80 V left by the diode).
+   - **No Schottky diode.** Their hot leakage charges the capacitor and shortens the time. The BAS70 leaks about 0.4 uA at 85 C but about 18 uA at 125 C (data sheet curve, typical, no maximum given); a BAT54 leaks far more.
+   - Turn-off after a freeze that starts at up to 32 A: 47 A at worst (S, 70 us timer; 48 A at 76 us). A freeze during an overcurrent is not covered.
 2. **Overvoltage detector hysteresis:** it reconnects about 170 us after a trip with VM still about 6 V higher (S). No values chosen.
-3. **Short on VM at plug-in (blocker):** Q7 goes about 50 times over its safe area (S). Proposal: 2.2k from VBUS48 to VM, and INP released only once VM is above about 3 V. About 110 ms to charge, 1.2 W into a permanent short (C, scaled from a 10k run), so the resistor needs a larger package. The release circuit is not designed, and a short that appears only at a higher voltage is missed.
+3. **Short on VM at plug-in (blocker, drafted, not simulated):** without a bypass Q7 goes about 50 times over its safe area (S).
+   - 2.2k from VBUS48 to VM charges the capacitors: about 0.7 s to 44 V, 0.26 J, 1.2 W into a permanent short, 1.5 W at 58 V (C). It needs a 2 W part.
+   - INP comes from VM through a 24 V Zener and 100k / 39k. Q7 turns on once VM passes 27-32 V and off below 26-31 V (C). **Any fault on VM below about 2.5k keeps the board off at 50.4 V**, so this also catches partial shorts, not only hard ones. INP stays at 18 V or less with VM at 88 V; its limit is 20 V.
+   - U6 must not start before Q7 is on: it draws more power than the bypass can supply, and VM would stall. So U6's EN follows INP through 100k and 470 nF, and U2 stays asleep (ENABLE low).
+   - To check: EN against VIN + 0.3 V when the supply is removed, repeated restarts after a fault that clears itself, brown-out at low pack voltage, the overvoltage detector on the same node.
+   - It protects at plug-in only. A part that fails while running is item 8.
 4. **Supply current added at turn-off: simulated (S).** Highest phase current that stays under 2 V/us at 50.4 V, capacitors 35 % low, 1 uH and 40 mOhm of lead:
 
    | Supply current | 14 capacitors | 19 capacitors |
@@ -150,14 +155,14 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 5. **Bus reading within +/-1.5 %:** needs VREFINT correction plus one calibration point per board: 1.4 % with all errors added (C, firmware). VREFINT alone gives 2.4 % added up, so **the +/-2 % ranges above are not guaranteed without calibration either.** Ripple is estimated at 4-8 V peak to peak (E); averaging over a period is possible and adds about 21 us plus the wait for the next tick.
 6. **Outline and height:** round, in a rear bay. All parts with 26 capacitors fill a 78 mm round board as densely as today's 60 mm board (C, from land areas, no placement done). Routing with full power copper; `POWER-COPPER.md` gate.
 7. **Reversed supply:** TVS survival against the fuse is likely but not proven. Not simulated.
-8. **Resistive faults below about 20 A**, see hard shorts.
+8. **Resistive faults below about 20 A (blocker), candidate found:** U7 (TPS48111) has a temperature input for one MMBT3904 on the board. It opens the input at 150 C (140-160 C) and stays off until its EN or supply is cycled, without firmware. Limits: one spot only, and Q7/Q8 must still work. Whether it is fast enough and where it has to sit comes from the requested simulation. More spots would need NTCs and comparators pulling INP low. The burn test stays.
 9. **Heat (C, not simulated, 12-18 K/W from one FET to the housing assumed, 24 kHz, highest on-resistance):**
 
    | Housing | Running, 30 A peak: FET | Running, FET at most 110 C | Standing still, one phase at 30 A: FET | Standing still, FET at most 110 C |
    |---|---|---|---|---|
    | 70 C | 96-110 C | 30-38.5 A peak | 119-150 C | 20.5-26.5 A |
    | 85 C | 112-126 C | 22-28.5 A peak | 136-168 C | 15-19.5 A |
-   About 19 W of loss at 30 A peak (E). At an 85 C housing U1 (STM32G431CBT6) and J6 are at their 85 C limit; U1 needs the 125 C grade (suffix 3); a stock search found none in LQFP-48. Y1 is rated to 105 C, U3 to 125 C, U4 to 150 C. **Firmware today refuses to arm at 85 C on the NTC and cuts current to zero at 100 C, so the drive would not start at an 85 C housing.** Nothing protects a motor standing still at 30 A yet; a heating model per phase is planned and needs simulated or measured heating curves.
+   About 19 W of loss at 30 A peak (E). U1 (STM32G431CBT6) is limited to 105 C junction. At about 0.2 W (E) and 58 K/W that allows about 93 C next to it; the 85 C ambient figure applies at maximum dissipation only. J6 is rated to 85 C, Y1 to 105 C, U3 to 125 C, U4 to 150 C. The 125 C grade in the same package (CBT3) was out of stock everywhere checked on 2026-12-22; the LQFP-64 version (STM32G431RBT3) had about 660 at LCSC. **Design target: housing at most 70 C.** Working limits at standstill: 15 A without a time limit, 30 A for at least 2 s, then reduced gradually; from 80 C reduce, do not stop. **Firmware today refuses to arm at 85 C on the NTC and cuts current to zero at 100 C, so the drive would not start at an 85 C housing.** Nothing protects a motor standing still at 30 A yet; a heating model per phase is planned and needs simulated or measured heating curves.
 10. **PD to SRC reaches about -0.7 V in simulation** against -0.3 V. It may be the model.
 11. **Motor inductance** must be measured before any motor runs at full rating.
 12. **D6:** three parts lists name three different LEDs: `torc-a27-bom-lcsc.csv` XL-1515RGBC-WS2812B (C48586673), `fab/jlc/torc-a27-jlc-bom.csv` SK6805-EC15 (C2890035), `fab/torc-a27-bom-circuithub.csv` IN-PI15TAT5R5G5B. The first is the newest choice, because the SK6805 needs 0.78 x VDD at its data input, more than U1 can guarantee. The footprint is drawn for the SK6805, and the pinouts differ. Settle the part, then its footprint and rotation, and make all lists agree.
