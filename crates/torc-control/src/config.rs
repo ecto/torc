@@ -80,6 +80,28 @@ impl Limits {
             command_timeout: (0.1 * a27::PWM_HZ) as u32,
         }
     }
+
+    /// For the bench: as little energy as a step needs. Peak current `amps`, 1 to
+    /// 30 A, at most 15 A of it for long. Arms from 26 V, and the upper bus faults
+    /// can be tried without going above 52 V.
+    #[cfg(feature = "bench")]
+    pub const fn bench(amps: u8) -> Self {
+        assert!(amps >= 1 && amps <= 30, "bench current must be 1 to 30 A");
+        Self {
+            current_peak: amps as f32,
+            current_trip: 1.2 * amps as f32 + 2.0,
+            current_continuous: if amps < 15 { amps as f32 } else { 15.0 },
+            // 30 A for just over 0.5 s, then down to 15 A.
+            thermal_time: 2.5,
+            bus_under: 23.0,
+            bus_under_clear: 25.0,
+            regen_taper: (49.0, 51.0),
+            brake: (50.0, 51.5),
+            bus_over: 52.0,
+            bus_over_clear: 51.0,
+            ..Self::a27_12s()
+        }
+    }
 }
 
 /// Why a [`Config`] was rejected.
