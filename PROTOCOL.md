@@ -278,7 +278,8 @@ Command grows from 4 to 8 bytes:
 - **Zero draw** means no motoring torque. It is not a fault.
 - **Zero feedback** means that the drive brakes only as hard as its own losses
   and the motor's use up the energy. **A joint driven by its load then moves
-  faster.** The host must not send it to a joint that is lowering a load.
+  faster.** The host must not send it to a joint that is lowering a load. The
+  same goes for a low fallback, which would apply if the host hangs.
 - **Fallback.** When a limit is missing or invalid, or the limit counter has not
   changed for 30 ms, each limit becomes the smaller of its last valid value and
   a fixed fallback value. Losing a limit never raises it. A 4-byte Command
