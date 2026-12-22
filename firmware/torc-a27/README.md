@@ -1,0 +1,53 @@
+# torc A2.7 firmware
+
+Rust firmware for the STM32G431CB on torc A27c. The control code is
+[`torc-control`](../../crates/torc-control); this crate connects it to the chip.
+
+**Never run on hardware.** Nothing here has been flashed or measured.
+
+```sh
+cargo test                                                   # host
+cargo build --release --target thumbv7em-none-eabihf         # chip, no motor: blinks only
+cargo test --test netlist -- --ignored                       # pins against the board file
+```
+
+| Feature | Effect |
+|---|---|
+| (none) | No motor is configured (`src/settings.rs`), so the bridge timer never starts |
+| `example-motor` | Made-up motor, so that everything gets compiled. Never run a motor with it |
+| `internal-clock` | Ignore Y1. The drive will not arm and CAN stays silent |
+
+## What turns the bridge off
+
+| Cause | By | Needs the CPU |
+|---|---|---|
+| Gate driver fault (nFAULT) | TIM1 break pin | no |
+| Phase current above 69 A, into the motor | COMP1/3/4 to TIM1 break | no |
+| Y1 stops | clock security to TIM1 break | no |
+| CPU lockup, uncorrectable flash error | TIM1 break | no |
+| Debugger halt | TIM1 freezes with outputs off | no |
+| Everything in `torc_control::Fault` | the control tick | yes |
+| Duties written too late | end of the control interrupt | yes |
+| Sampling interrupt stops | main loop, after 4 periods | yes |
+| Main loop or everything stops | watchdog reset, about 8 ms | no |
+
+The break has no filter, so it works without a clock (RM0440 29.3.17), and no
+automatic restart: the bridge stays off until the host clears the fault and
+every self-check passes again. Current OUT of the motor is not seen by the
+comparators, only by the software trip (67 A) and the driver's VDS monitor.
+Firmware is not the protection against overvoltage.
+
+## Timing
+
+One interrupt per 24 kHz period, started by the ADC trigger at the counter's
+peak. It has 3333 cycles until the duties load. It runs from CCM SRAM.
+
+## Before the first power-up
+
+- Option bytes: nSWBOOT0 = 0, nBOOT0 = 1. CAN_RX shares the BOOT0 pin.
+- Bench checks: encoder CRC start value, sample point and amplifier settling,
+  comparator noise with no filter, interrupt length (sent in the 0x300 CAN
+  message), watchdog time, driver SPI rise time.
+- The pin table (`src/pins.rs`) is provisional until A27c is published. Its
+  check against the board file is ignored until then.
+- The CAN messages (`src/can.rs`) are a proposal.
