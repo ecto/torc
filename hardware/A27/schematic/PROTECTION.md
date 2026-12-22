@@ -46,7 +46,23 @@ Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Step 1 shows that 
 **Rule (coordinator, 2026-12-22): without this start test, no motor runs on this board outside the bench.** As long as firmware does not have it, trips 4 and 15 count as unproven, because a dead one looks exactly like a working one.
 - It counts as built only when test 14 in `../PHASE-SENSING.md` is passed: UC4 made dead on purpose, and the board refuses to start.
 - Every firmware version that goes on a robot must contain it. A version without it is for the bench only.
-- **What stays hidden even with the test:** a failure during a run, until the next start. Proposal: a drive in use goes through the test at least once every 24 hours. The pin lock lasts until a reset, so that means a restart of U1.
+- **What stays hidden even with the test:** a failure during a run, until the next start.
+
+### Repeating the start test: the drive asks, the robot decides
+
+Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms or weakens itself because time has passed.** A restart leaves a motor without control for a moment, so it must not happen while walking, with an arm raised, or while anything is held.
+
+| Time since the last passed test | Drive | Robot |
+|---|---|---|
+| every ordinary power-up | runs the test | |
+| over 24 h | keeps running normally, reports **"start test due"** over CAN | restarts it when that is safe: sitting, nothing in the hand, nothing overhead, this drive disabled. If that state does not come by itself, the robot brings it about: it finishes what it is doing, sits down and asks |
+| over 48 h (proposal) | keeps running normally, reports **"trips unproven"** | **says so plainly to people,** and not only in a log. Finishes safely, sits down, and starts nothing new until the test is passed |
+
+- The robot is the only one that triggers the restart. A refused or missed request changes nothing in the drive except the message.
+- "Unproven" stays until a test is passed. Nobody can click it away.
+- If the test then fails, the drive stays off and names the step that failed. That is why the robot must already be sitting.
+- The time counts from the last passed test. A restart for another reason runs the test too and starts the count again.
+- 24 h is accepted, 48 h and the wording of the messages are to be settled with firmware and the robot's side.
 
 ## Latch reset: the motor stays off unless firmware acts
 
