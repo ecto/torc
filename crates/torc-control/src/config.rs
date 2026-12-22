@@ -17,7 +17,32 @@ pub struct Config {
     pub current_slew: f32,
     /// Mechanical speed that turns the bridge off [rad/s].
     pub speed_trip: f32,
+    pub motor_limit: MotorLimit,
+    /// True bus voltage over the one read, measured once per board.
+    pub bus_scale: f32,
     pub limits: Limits,
+}
+
+/// What the motor's winding can take, whatever the board can. Phase amplitudes at
+/// standstill, where one phase carries the most.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotorLimit {
+    /// Without a time limit [A].
+    pub hold: f32,
+    /// [A]
+    pub peak: f32,
+    /// How long the peak may last from cold [s].
+    pub seconds: f32,
+}
+
+impl MotorLimit {
+    /// For an average of current squared that starts to fold the peak back at
+    /// 0.8 hold². Slightly short of the exact `seconds / -ln(1 - x)`, so the
+    /// peak never lasts longer than asked for.
+    pub(crate) fn time_constant(&self) -> f32 {
+        let x = 0.8 * self.hold * self.hold / (self.peak * self.peak);
+        self.seconds * (1.0 - x) / x
+    }
 }
 
 /// Operating limits. Currents are phase amplitudes (peak, not RMS).
@@ -113,11 +138,15 @@ pub enum ConfigError {
     Bus,
     Temperature,
     Speed,
+    MotorLimit,
+    Calibration,
 }
 
 impl Config {
     /// Reject configurations that are not finite, out of order, or beyond what
     /// the board can measure.
+    #[inline(never)]
+    #[cfg_attr(target_os = "none", link_section = ".text.setup")]
     pub fn validate(&self) -> Result<(), ConfigError> {
         // Comparisons with NaN are false, so each range check also rejects NaN.
         let within = |x: f32, lo: f32, hi: f32| x > lo && x < hi;
@@ -173,6 +202,15 @@ impl Config {
         let line_volts = 1.732_050_8 * m.flux_linkage * m.pole_pairs as f32 * self.speed_trip;
         if !(self.speed_trip > 0.0 && line_volts < l.bus_over) {
             return Err(ConfigError::Speed);
+        }
+
+        let w = &self.motor_limit;
+        if !(w.hold > 0.0 && w.hold <= w.peak && within(w.peak, 0.0, 1e3) && within(w.seconds, 0.0, 600.0)) {
+            return Err(ConfigError::MotorLimit);
+        }
+        // The reading's own error is under 3 %. More is a broken divider.
+        if !within(self.bus_scale, 0.95, 1.05) {
+            return Err(ConfigError::Calibration);
         }
         Ok(())
     }

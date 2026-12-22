@@ -163,16 +163,20 @@ the motor down by commanding 0 A or by disabling, and let friction stop it.
 **Never command a current against the rotation**, and wait for standstill before
 driving the other way.
 
+0. The encoder's self-calibration comes before all this, because it shifts the
+   angle: bridge off, shaft turned from outside at a steady 400 to 800 rpm, then the
+   board off and on. The firmware cannot start it yet.
 1. Bench build, bridge off. Turn the shaft by hand, forwards as the robot means it.
    Note which way the encoder counts.
 2. **Fixed-angle current, 2 A.** The field turns slowly forwards and back, and the
    rotor has to follow. This gives the encoder's offset and direction, and shows
    wrong pole pairs, a blocked rotor and a stuck encoder. Swapped phases show as a
    reversed encoder: compare with point 1, and if they disagree, correct the wiring.
-   Only if both directions agree, store the result as "angle checked" for this board
+   Store the mounting, then run it again. Only if both directions agree, and the
+   second run with the first and with point 1, is it "angle checked" for this board
    with this motor.
 3. **Go on only with "angle checked" set.** It is void as soon as motor, encoder or
-   board is changed, or the offset is set again.
+   board is changed, the encoder calibrates itself, or the offset is set again.
 4. Command 0.5 A for 0.2 s, then stop the commands. The shaft must turn forwards.
    Wait for standstill, then -0.5 A.
 5. Compare torque at +2 A and -2 A at standstill with a lever and a scale. Equal
@@ -185,7 +189,8 @@ driving the other way.
 
 What the firmware catches by itself: a wrong angle once the motor turns fast enough,
 and overspeed. **It cannot see a wrong angle at standstill or at a crawl.** A motor
-that locks and swings about one spot keeps its current. [NOTES.md](NOTES.md) has the
+that locks and swings about one spot keeps its current until the motor's own limit
+reduces it to the holding current. [NOTES.md](NOTES.md) has the
 numbers.
 
 ## 8. Braking and load
@@ -215,12 +220,13 @@ Thermocouples on the hottest FET, on U1 and next to the temperature sensor.
 | Needed | For step | State |
 |---|---|---|
 | Wrong angle and overspeed faults | 7 | done, simulated |
-| Current along a fixed angle | 7.2 | in work |
-| Limits for the bench: arms at 26 V, low trip and current limits | 4 to 7 | not started |
-| Bus calibration stored per board | 4 | not started |
+| Current along a fixed angle | 7.2 | done, simulated |
+| Limits for the bench: arms at 26 V, low trip and current limits | 4 to 7 | done, simulated |
+| Bus calibration stored per board | 4 | read and used, simulated. The tool to write it is missing |
 | A tool on the computer: sends commands, shows and records all frames | 4 on | not started |
-| Motor data and "angle checked" from outside the repository | 6, 7 | not started |
-| A current limit per motor that ends a stall in time | 7, 9 | not started. Today only the board's limit applies |
+| Motor data and "angle checked" from outside the repository | 6, 7 | read and checked, simulated. The tool to write it is missing |
+| Encoder self-calibration: start it, show its state | 7.0 | not started |
+| A current limit per motor that ends a stall in time | 7, 9 | done, simulated. One value for the whole winding, starts cold after a reset |
 | Pins, shunt values, gains, trip latch | 2 on | waits for the final netlist |
 
 Nothing here has been checked against a real board. The hardware side has checked
