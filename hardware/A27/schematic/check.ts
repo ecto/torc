@@ -70,11 +70,11 @@ const [HI, LO] = ladder("RL1", "RL2", "RL3"), [SHI, SLO] = ladder("RL4", "RL5", 
 const LTH = V3 * ohms("RL8") / (ohms("RL7") + ohms("RL8")), TREF = V3 * ohms("RTR2") / (ohms("RTR1") + ohms("RTR2"));
 const OVT = V3 * ohms("ROV2") / (ohms("ROV1") + ohms("ROV2")), busGain = ohms("R8") / (ohms("R6") + ohms("R7") + ohms("R8"));
 const phaseGain = 10 * ohms("RPA"), lowGain = 20 * ohms("R20"); // V per A
-// phase: current into the motor. down: current from the bridge to ground through the low-side shunt. timer: V on the freeze capacitors. vm: bus.
-const tripped = (phase: number[], down: number[], timer: number[], vm = 50.4) => {
+// phase: current into the motor. down: current from the bridge to ground through the low-side shunt. timer: V on the freeze capacitors. vm: bus. pin: nets that U1 drives.
+const tripped = (phase: number[], down: number[], timer: number[], vm = 50.4, pin: Record<string, number> = {}) => {
   // DRV8353 equation 3: SOx falls for current to ground
   const [IA, IB, IC] = phase.map(a => mid + a * phaseGain), [LA, LB, LC] = down.map(a => mid - a * lowGain), [TA, TB, TC] = timer;
-  const volt: Record<string, number> = { V3, GND: 0, HI, LO, SHI, SLO, LTH, TREF, OVT, BUS_MON: vm * busGain, IA, IB, IC, SUM: (IA + IB + IC) / 3, LA, LB, LC, TA, TB, TC };
+  const volt: Record<string, number> = { V3, GND: 0, HI, LO, SHI, SLO, LTH, TREF, OVT, BUS_MON: vm * busGain, IA, IB, IC, SUM: (IA + IB + IC) / 3, LA, LB, LC, TA, TB, TC, ...pin };
   const channels = [["4", "2", "16"], ["6", "5", "15"], ["8", "7", "14"], ["11", "9", "13"]];
   return ["UC1", "UC2", "UC3", "UC4"].flatMap(u => channels.filter(([p, n, out]) => netOf[`${u}.${out}`] === "TRIPn" && volt[netOf[`${u}.${p}`]] < volt[netOf[`${u}.${n}`]]).map(c => `${u}.${c[2]}`));
 };
@@ -93,6 +93,13 @@ for (const i of [0, 1, 2]) {
 }
 fail(tripped(zero, [mid / lowGain, mid / lowGain, mid / lowGain], zero).length === 3, "U2 asleep: expected all three low-side trips");
 
+// start test: each phase channel must trip on its own when U1 drives its line, and the amplifier must not be overloaded
+([["IA", V3, "UC1.16"], ["IA", 0, "UC1.15"], ["IB", V3, "UC1.14"], ["IB", 0, "UC1.13"], ["IC", V3, "UC2.16"], ["IC", 0, "UC2.15"]] as [string, number, string][]).forEach(([net, to, want]) => {
+  const got = tripped(zero, zero, zero, 50.4, { [net]: to }).join();
+  fail(got === want, `start test: ${net} at ${to} V trips ${got || "nothing"}, not ${want}`);
+  fail(Object.keys(netOf).some(k => k.startsWith("U1.") && netOf[k] === net), `${net} does not reach U1`);
+});
+for (const l of ["A", "B", "C"]) fail(ohms(`RO${l}`) >= 500, `RO${l}: U1 cannot push ${l} against the amplifier`);
 // 1.7 %: 3.3 V +/-1.5 %, resistors. 59.3 V is the highest level of a working system.
 for (const vm of [24, 59.3 * 1.017]) fail(tripped(zero, zero, zero, vm).length === 0, `overvoltage trip already at ${vm.toFixed(1)} V`);
 fail(tripped(zero, zero, zero, 63.3 / 1.017).join() === "UC4.13", "no overvoltage trip at 63.3 V");
@@ -118,8 +125,12 @@ wired("ULAT", "TRIP_CLK", "TRIP_ARM", "LATp", "GND", "LATn", "TRIPn", "V3", "V3"
 for (const u of ["UG1", "UG2"]) for (const [a, b, y] of [["1", "2", "3"], ["4", "5", "6"], ["9", "10", "8"]])
   fail(netOf[`${u}.${b}`] === "LATn" && netOf[`${u}.${y}`] === `${netOf[`${u}.${a}`]}g`, `${u} gate ${y} is wired wrong`);
 wired("RE6", "ZI", "ENC"); wired("CE6", "ENC", "GND"); wired("RE7", "ENC", "ENM"); wired("DE6", "VF", "ENM"); wired("RE8", "ENM", "EN6"); wired("RE9", "EN6", "GND");
+// joint sensor: nothing of it on the motor encoder's bus, and every wire that leaves the board goes through its resistor or diode
+wired("DJ", "JVA", "BUS5"); wired("RJ", "JVA", "JV"); wired("RJS", "JCSX", "JCS"); wired("RJC", "JCLKX", "JCLK"); wired("RJD", "JDOX", "JDO"); wired("UJ", "JCS", "GND", "JCLK", "JDO", "V3", "GND");
+for (const [net, pins] of [["JCSX", "JPS.1 RJS.1"], ["JCLKX", "JPC.1 RJC.1"], ["JDOX", "JPD.1 RJD.1"], ["JV", "JP5.1 RJ.2"], ["JCS", "RJS.2 U1.3 UJ.1"], ["JCLK", "RJC.2 U1.40 UJ.3"], ["JDO", "RJD.2 U1.41 UJ.4"]])
+  fail([...(nets[net] ?? [])].sort().join(" ") === pins, `${net} connects ${nets[net]}, expected ${pins}`);
 wired("RVF", "VM", "VMF"); wired("QF", "VFB", "VF", "VMF"); wired("CVF", "VF", "GND"); wired("R6", "VM", "BUS_MID"); wired("R7", "BUS_MID", "BUS_MON"); wired("R8", "BUS_MON", "GND");
-wired("RS2", "IA", "SUM"); wired("RS3", "IB", "SUM"); wired("RS4", "IC", "SUM");
+wired("RS2", "OA", "SUM"); wired("RS3", "OB", "SUM"); wired("RS4", "OC", "SUM");
 wired("RS1", "VBUS48", "VBUSF"); wired("RISCP", "VBUS48", "ISCP"); wired("RSET", "VBUS48", "CSP");
 
 // ---- against the fit check: same parts, except the listed ones

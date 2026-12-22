@@ -18,7 +18,7 @@
 |---|---|---|
 | RPA-RPC, phase wires | 3 mOhm 3 W 2512, four-wire, as R20-R22 | between the bridge and the motor pad |
 | UPA-UPC | **INA241B1IDDFR**, gain 10, SOT-23-8, 3.3 V supply, both references for 1.65 V at zero | 30 mV/A, linear to about +/-48 A; 100 nF each; INA241A1IDDFR fits the same pads |
-| ROA-ROC, COA-COC | **0 ohm and empty at first** | places for a filter in front of comparators and ADC. The bench sets it, **at most 1 us**, see section 4 |
+| ROA-ROC, COA-COC | **1k and 220 pF, 0.22 us** (were 0 ohm and empty) | lets the start test trip each phase channel; the capacitor takes the ADC's sampling charge. The bench may change it, **at most 1 us**, see section 4 |
 | R20-R22, low side | **1 mOhm** instead of 3 | U2 amplifiers at gain 20, to comparators only, no longer to the ADC |
 | RLFA-RLFC, CLFA-CLFC | 220 ohm, 1 nF | 0.22 us in front of the low-side comparators, start value |
 | UC1, UC2 | unchanged | windows on the three phases and on the sum |
@@ -278,7 +278,7 @@ The tests above show that nothing trips by mistake. These show that everything t
 | 11 | Short in the motor wires through about 20 uH, 10 times, 50.4 V then 59.3 V | trips, board works afterwards, VM peak below 90 V, slope below 2 V/us |
 | 12 | Voltage at the INA241 inputs during dead time, at 30 A | never below -5 V |
 | 13 | Standing still with 30 A in one phase: 2.7 W in a 3 W shunt | resistor stays within its maker's derating curve at the measured board temperature. Otherwise firmware limits current or time at standstill |
-| 14 | Start test of PROTECTION.md, with UC4's supply lifted and with its fourth output lifted | refuses to start both times. **Until this is passed, no motor runs on the board outside the bench** |
+| 14 | Start test of PROTECTION.md, with UC4's supply lifted, with its fourth output lifted, and with one phase output of UC1 and of UC2 lifted | refuses to start every time. **Until this is passed, no motor runs on the board outside the bench** |
 
 A half bridge covers one phase at a time. The sum threshold needs all three: repeat test 1 on a complete board for at least 100 hours before a leg carries weight.
 

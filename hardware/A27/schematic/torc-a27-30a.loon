@@ -137,10 +137,12 @@
   [ic "UPB" "INA241" "INA241B1IDDFR" "Muni:A24_SOT23_8_DDF" 7 14 #[#["1" "KNB"] #["2" "GND"] #["3" "GND"] #["4" "GND"] #["5" "OB"] #["6" "V3"] #["7" "V3"] #["8" "KPB"]]]
   [ic "UPC" "INA241" "INA241B1IDDFR" "Muni:A24_SOT23_8_DDF" 7 16 #[#["1" "KNC"] #["2" "GND"] #["3" "GND"] #["4" "GND"] #["5" "OC"] #["6" "V3"] #["7" "V3"] #["8" "KPC"]]]
   [c "CD_UPA" "100n" 7 18 "V3" "GND"] [c "CD_UPB" "100n" 7 19 "V3" "GND"] [c "CD_UPC" "100n" 7 20 "V3" "GND"]
-  ; filter places, empty at first: 0 ohm and no capacitor. The bench sets them, at most 1 us
-  [r "ROA" "0R (filter place)" 8 12 "OA" "IA"] [c "COA" "DNP (filter place, C0G)" 8 13 "IA" "GND"]
-  [r "ROB" "0R (filter place)" 8 14 "OB" "IB"] [c "COB" "DNP (filter place, C0G)" 8 15 "IB" "GND"]
-  [r "ROC" "0R (filter place)" 8 16 "OC" "IC"] [c "COC" "DNP (filter place, C0G)" 8 17 "IC" "GND"]
+  ; 1k lets U1 push IA-IC to 3.3 V or 0 V in the start test and trip each phase comparator on its own. For that RS2-RS4 sit on
+  ; the amplifier side, or the sum would trip too. 220 pF absorbs the ADC's sampling charge: place it at U1 and the comparators.
+  ; Together 0.22 us. The bench may change it, at most 1 us.
+  [r "ROA" "1k 1%" 8 12 "OA" "IA"] [c "COA" "220p C0G" 8 13 "IA" "GND"]
+  [r "ROB" "1k 1%" 8 14 "OB" "IB"] [c "COB" "220p C0G" 8 15 "IB" "GND"]
+  [r "ROC" "1k 1%" 8 16 "OC" "IC"] [c "COC" "220p C0G" 8 17 "IC" "GND"]
   [r "RLFA" "220R" 9 12 "SOA" "LA"] [c "CLFA" "1n C0G" 9 13 "LA" "GND"]
   [r "RLFB" "220R" 9 14 "SOB" "LB"] [c "CLFB" "1n C0G" 9 15 "LB" "GND"]
   [r "RLFC" "220R" 9 16 "SOC" "LC"] [c "CLFC" "1n C0G" 9 17 "LC" "GND"]
@@ -169,7 +171,7 @@
   [r "RL1" "2.00k 0.1%" 11 16 "V3" "HI"] [r "RL2" "7.32k 0.1%" 11 17 "HI" "LO"] [r "RL3" "2.00k 0.1%" 11 18 "LO" "GND"]
   [r "RL4" "2.00k 0.1%" 11 19 "V3" "SHI"] [r "RL5" "205R 0.1%" 11 20 "SHI" "SLO"] [r "RL6" "2.00k 0.1%" 11 21 "SLO" "GND"]
   [r "RL7" "8.06k 0.1%" 11 22 "V3" "LTH"] [r "RL8" "1.96k 0.1%" 11 23 "LTH" "GND"]
-  [r "RS2" "10k 0.1%" 12 12 "IA" "SUM"] [r "RS3" "10k 0.1%" 12 13 "IB" "SUM"] [r "RS4" "10k 0.1%" 12 14 "IC" "SUM"]
+  [r "RS2" "10k 0.1%" 12 12 "OA" "SUM"] [r "RS3" "10k 0.1%" 12 13 "OB" "SUM"] [r "RS4" "10k 0.1%" 12 14 "OC" "SUM"]
   [r "RTR1" "3.92k 1%" 12 15 "V3" "TREF"] [r "RTR2" "10.0k 1%" 12 16 "TREF" "GND"] [r "RPT" "4.7k" 12 17 "V3" "TRIPn"]
   [r "RTA" "22.6k 1%" 12 18 "AH" "TA"] [c "CTA" "2.2n C0G" 12 19 "TA" "GND"] [r "RDA" "150R" 12 20 "TA" "TDA"] [d "DTA" si d323 12 21 "AH" "TDA"]
   [r "RTB" "22.6k 1%" 13 18 "BH" "TB"] [c "CTB" "2.2n C0G" 13 19 "TB" "GND"] [r "RDB" "150R" 13 20 "TB" "TDB"] [d "DTB" si d323 13 21 "BH" "TDB"]
@@ -192,10 +194,10 @@
 
   ; ---------- 7. Controller, encoder, CAN, USB ----------
   [ic "U1" "STM32G431C" "STM32G431CBT6" "Muni:A30_LQFP48_ST" 7 25 #[
-    #["1" "V3"] #["2" "LATn"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
+    #["1" "V3"] #["2" "LATn"] #["3" "JCS"] #["5" "OSC_IN"] #["7" "NRST"] #["8" "IA"] #["9" "IB"] #["10" "VBAT_MON"] #["11" "TEMP"] #["12" "BUS_MON"]
     #["13" "SCK"] #["14" "MISO"] #["15" "MOSI"] #["16" "IC"] #["17" "ENC_CS"] #["18" "MTEMP"] #["19" "GND"] #["20" "V3"] #["21" "V3"] #["23" "GND"] #["24" "V3"]
     #["25" "ENABLE"] #["26" "nFAULT"] #["27" "CL"] #["28" "BL"] #["29" "AL"] #["30" "CH"] #["31" "BH"] #["32" "AH"] #["33" "USB_DM"] #["34" "USB_DP"] #["35" "GND"] #["36" "V3"]
-    #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["42" "TRIP_ARM"] #["43" "TRIP_CLK"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
+    #["37" "SWDIO"] #["38" "SWCLK"] #["39" "DRV_CS"] #["40" "JCLK"] #["41" "JDO"] #["42" "TRIP_ARM"] #["43" "TRIP_CLK"] #["44" "LED"] #["45" "CAN_RX"] #["46" "CAN_TX"] #["47" "GND"] #["48" "V3"]]]
   [c "C8" "100n" 8 22 "V3" "GND"] [c "C9" "100n" 8 23 "V3" "GND"] [c "C10" "100n" 8 24 "V3" "GND"] [c "C11" "1u" 8 25 "V3" "GND"]
   [two "C" "C12" "4.7u" c8 8 26 "V3" "GND"] [c "C13" "100n" 8 27 "NRST" "GND"]
   [ic "Y1" "OSC4" "SX3M25.000B10G40TNN 25MHz" "Muni:A30_OSC3225_SCTF" 9 22 #[#["1" "V3"] #["2" "GND"] #["3" "OSC_IN"] #["4" "V3"]]]
@@ -217,6 +219,15 @@
   [c "C39" "100n" 8 30 "LED5" "GND"] [d "D7" "MBR0540" sod 8 31 "LED5" "OR5"]
 
   ; ---------- 8. Temperature sensor in the motor, 10k NTC. Survives a winding touching either wire ----------
+  ; Joint output sensor: MT6701 on its own small board in the motor, read slowly at start. Its own three wires, NOT U3's bus:
+  ; a damaged cable must not take the motor encoder down. The cable runs beside the phase leads, so any wire may touch 60 V:
+  ; signals: 22k and UJ limit it to 2.6 mA. Supply: DJ blocks it, RJ limits a short to ground to 90 mA.
+  ; Supply at the sensor about 3.5 V (3.0 needed). No sensor or no 48 V: JDO rests high through U1's pull-up.
+  [d "DJ" "BAS321 200V" d323 13 22 "JVA" "BUS5"] [two "R" "RJ" "47R 0.5W 1206" "Resistor_SMD:R_1206_3216Metric" 13 23 "JVA" "JV"]
+  [pad "JP5" "joint sensor supply" pwr 13 24 "JV"] [pad "JPG" "joint sensor GND" pwr 13 25 "GND"]
+  [pad "JPS" "joint sensor CSN" pwr 13 26 "JCSX"] [pad "JPC" "joint sensor CLK" pwr 13 27 "JCLKX"] [pad "JPD" "joint sensor DO" pwr 13 28 "JDOX"]
+  [two "R" "RJS" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 29 "JCSX" "JCS"] [two "R" "RJC" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 30 "JCLKX" "JCLK"] [two "R" "RJD" "22k 0.25W 0805" "Muni:A1_0805_C20" 13 31 "JDOX" "JDO"]
+  [ic "UJ" "USBLC6_4" "USBLC6-4SC6" "Muni:A24_SOT23_6_ST" 12 29 #[#["1" "JCS"] #["2" "GND"] #["3" "JCLK"] #["4" "JDO"] #["5" "V3"] #["6" "GND"]]]
   [pad "WT1" "motor NTC" pwr 10 25 "WT"] [pad "WG1" "motor NTC return" pwr 10 26 "WG"]
   [two "R" "RW1" "10k 1W 2512" r25 10 27 "V3" "WT"] [r "RW2" "47k" 11 25 "WT" "WC"] [c "CW" "22n" 11 26 "WC" "GND"]
   [d "DW1" si d323 11 27 "V3" "WC"] [d "DW2" si d323 11 28 "WC" "GND"]

@@ -37,9 +37,9 @@ Added because number 9 opens the input while the motor may still be braking into
 | Step | Must happen | Otherwise |
 |---|---|---|
 | 1. ENABLE low, wait 2 ms until U2 sleeps. Try to release the latch | **it stays tripped** (LATn low): UC4 reads the sleeping amplifiers as a trip | UC4 has no supply, or its outputs are open: do not start |
-| 2. ENABLE high, wait for U2, release the latch | LATn goes high | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
+| 2. ENABLE high, wait for U2, release the latch. Then the six phase steps, see below | LATn goes high; **low in each of the six steps** | a comparator is stuck low, **or a real fault is there**, such as overvoltage: report "still tripped", do not start |
 | 3. PA4 as output, high for 10 us (3.3 V stands for 82 V) | **LATn goes low** | trip 15 is dead: do not start |
-| 4. PA4 back to analog, wait 0.2 ms, lock the pins, release the latch. **If a trip was remembered from before the restart, release only on the clear command** | LATn goes high, voltage reading is normal | do not start |
+| 4. PA4 back to analog, wait 0.2 ms, lock the pins **and read the lock back**, release the latch. All this before the bridge is enabled for the first time. **If a trip was remembered from before the restart, release only on the clear command** | LATn goes high, voltage reading is normal | do not start |
 
 Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Every failed step blocks the drive, and CAN names the step. A failure while running is noticed only at the next test.
 
@@ -53,12 +53,13 @@ Read LATn (PC13), not nFAULT: U2 can pull nFAULT low as well. Every failed step 
 |---|---|---|
 | Overvoltage, 15 | yes | |
 | Low-side trip, 4 | only that **at least one** of its three channels works: they share one output | bench tests 6 and 9 |
-| **Phase trip, 1, the main overcurrent protection** | **no** | bench tests 4 and 9, and firmware's own trip at about 42 A, which needs firmware |
-| Sum trip, 2, and freeze detector, 3 | no | bench test 9 |
+| Phase trip, 1, the main overcurrent protection | yes, each of the six channels by itself | the exact level: bench test 4 |
+| **Sum trip, 2** | **NO. Bench only, never tested at start** | bench test 9 |
+| **Freeze detector, 3** | **NO. Bench only, never tested at start** | bench test 9 |
 
-So a phase comparator that dies later stays hidden, also over many starts. **Open, proposal below.**
+**So "start test passed" does not mean everything works.** A sum trip or freeze detector that dies later stays hidden, also over many starts.
 
-**Proposal, not drawn:** the filter places ROA-ROC get 1k instead of 0 ohm, and the sum resistors RS2-RS4 move to the amplifier side (OA-OC). Then U1 can push each current input to 3.3 V and to 0 V for a few microseconds before the lock, against at most 1.7 mA from the amplifier, and each of the six phase channels has to trip on its own. No added parts. It delays the trip by about 0.05 us (E). The sum channels stay untested. A pin driven high or low by mistake then trips instead of blinding.
+**How the phase channels are tested (drawn 2026-12-22, agreed with firmware, not built):** ROA-ROC are 1k, COA-COC 220 pF, and the sum resistors RS2-RS4 sit on the amplifier side. After step 2, before the ADC and control loop start, U1 drives PA0, PA1 and PB0 one at a time to 3.3 V and to 0 V for 10 us, against at most 1.7 mA from the amplifier. Each time LATn must go low, then the latch is released again. A pin driven by mistake trips instead of blinding. Cost: 0.22 us more delay to the trip, about 0.3 A more at turn-off. **To be simulated:** how far the ADC's sampling charge moves the comparator inputs (firmware estimates 20 mV).
 
 **Rule (coordinator, 2026-12-22): without this start test, no motor runs on this board outside the bench.** As long as firmware does not have it, trips 4 and 15 count as unproven, because a dead one looks exactly like a working one.
 - It counts as built only when test 14 in `../PHASE-SENSING.md` is passed: UC4 made dead on purpose, and the board refuses to start.
@@ -77,17 +78,31 @@ Principle from the coordinator, 2026-12-22. **The drive never restarts, disarms 
 
 - **A drive that does not report counts as unknown, not as fine.**
 - **A restart only in a state where losing the joint position is harmless, and the robot proves that state first instead of assuming it:** resting, no arm up, nothing in the hand, this joint carries no load, drive disabled, joint still. If it cannot be shown, no restart.
+- **Who proves what:** the robot measures posture, tilt, standstill and motors off. **A person confirms the rest:** nothing in the hand, nobody close, nothing overhead, arms really resting. A sensor's guess is not to replace that later.
+- **One restart command names exactly one drive.** There is no command for all. Switching a whole port is only for a drive that no longer answers.
+- **Required before any session with torc drives, both still to be built:** the head names the joint that reports "trips unproven" or "turn count unknown", because the robot's panel can show codes but no names. And the check before a session shows it too.
+- A drive that stays off after a failed test counts as a lost motor until a person has looked at it.
 - The drive takes the restart command only while disabled, with the bridge off and the shaft standing still. It cannot see load or arms; that proof is the robot's job. Afterwards it is disabled and needs a new enable command.
 - The robot is the only one that triggers the restart. A refused or missed request changes nothing in the drive except the message.
 - "Unproven" stays until a test is passed. Nobody can click it away.
 - If the test then fails, the drive stays off and names the step that failed. That is why the robot must already be sitting.
-- "Passed" means only what the table above lists. "Trips unproven" therefore never covers the phase trip as long as the proposal is not built.
+- "Passed" means only what the table above lists. It says nothing about the sum trip and the freeze detector.
 - The time counts from the last passed test. A restart for another reason runs the test too and starts the count again.
-- Two separate status bits, "start test due" and "trips unproven". 24 and 48 h are agreed with firmware, still open with the robot's side.
+- Two separate status bits, "start test due" and "trips unproven". 24 and 48 h are agreed with firmware and the robot's side. The time counts from the last test that really ran and passed.
 
 **What every restart loses, planned or not, also a plain power loss:**
-1. **The joint position.** The encoder sits on the motor shaft and knows the angle within one motor turn, not how many turns were made. **There is no sensor at the joint's output, and this board has no input planned for one.** After every restart the drive reports "turn count unknown" until the robot confirms the position. The joint must stay still until then. One motor turn is 360 degrees divided by the gear ratio at the joint: if the robot knows the resting pose more closely than half of that, the count follows without moving. How it knows the pose is the robot's to answer.
+1. **The joint position.** The encoder sits on the motor shaft and knows the angle within one motor turn, not how many turns were made. So a sensor at the joint's output is planned in, see the next section. After every restart the drive reports "turn count unknown" until the count is known. **As long as it is unknown, the robot does not move that joint under power.**
 2. **How hot the motor was.** The drive would allow the full peak again. Today: wait until the motor has cooled. Later: only holding current after every restart until the winding sensor shows it is cool enough. The winding sensor is then required for full current.
+
+## Joint output sensor (decided by the coordinator 2026-12-22, drawn, not built)
+
+- **Part: MT6701,** an angle chip on its own small board in the motor. Clock, data and chip select, no commands, 14 bits, with a checksum and a magnet status in every reading. Runs from 3.0 to 5.5 V, at most 14 mA, ready 32 ms after power-up (data sheet 1.8).
+- **Its own wires** (PB3 clock, PB4 data, PC14 chip select), not the motor encoder's bus. A damaged cable cannot take the motor encoder down.
+- **Any of its wires may touch a phase lead.** Signals: 22k each and UJ, 2.6 mA at 60 V. Supply: DJ blocks 60 V, RJ limits a short to ground to 90 mA. **The ground wire has no limit:** a phase lead touching it is a motor short and trips number 1.
+- **Read at start only,** slowly, bridge off. It does not run on USB power alone; then the position is unknown.
+- **Missing or broken:** data rests high through U1's pull-up, checksum and status then fail. **All zeros has a valid checksum,** so firmware also checks that the line is high before chip select. Any doubt means "turn count unknown".
+- **The robot's resting pose is a cross-check, not a source.** Both must agree at start. If not, that is reported, never averaged, and "turn count unknown" stays set.
+- **Total error allowed:** half a motor turn at the joint; planned is at most a quarter of that, mounting and gear play included.
 
 ## Latch reset: the motor stays off unless firmware acts
 
@@ -147,12 +162,12 @@ Hard shorts at the bridge, resistive faults below about 20 A, phase to ground be
 
 ## KiCad's electrical check (10.0.9, all severities)
 
-Repeated after the four corrections: 337 messages, nine more, all of the "one per part" kind. KiCad's own netlist has the same 792 connections as `netlist.csv`.
+Repeated after the latest changes: 355 messages, no new kind; the added ones are one per part and the open pads. KiCad's own netlist has the same 816 connections as `netlist.csv`.
 
 | Count | Message | Verdict |
 |---|---|---|
-| 292 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
-| 37 | footprint not found | 18 `OPEN:` on purpose; 19 are KiCad standard footprints my scratch setup did not list, checked separately. Four more were missing for real at first (U1, U3, Y1, L1) and are drawn now, see below |
+| 303 | symbol library `vcad` not configured | one per part. The symbols are inside the schematic file |
+| 44 | footprint not found | 23 `OPEN:` on purpose; 21 are KiCad standard footprints my scratch setup did not list, checked separately. Four more were missing for real at first (U1, U3, Y1, L1) and are drawn now, see below |
 | 7 | power input not driven: U2.3, U2.4, U4.3, U5.1, U7.20, D6.2, D6.4 | no fault. These rails arrive through a FET, a diode, a coil or a pad, which KiCad does not count as a source. Traced by hand |
 | 1 | tri-state and open-collector joined: MISO | intended: U2 and U3 share MISO, each has its own chip select, R2 pulls up |
 
