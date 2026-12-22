@@ -38,7 +38,7 @@ The committed board files are the older f46e6cc layout. **None of the changes be
 - **U2 VM and U6:** on a 60 V follower rail, because their limits are 80 and 70 V.
 - **Input:** TPS48111 (C17558994), 1 mOhm shunt, ISCP 2.1k (35-45 A), IWRN 53.6k and RSET 100 ohm (about 22 A), TMR 330 nF with 100k (about 5 ms, latches off).
 - **Input gate:** PD straight to PGATE, PU through 150k, BST 220 nF, R18 47k, C35 100 nF to GND, 15 V Zener from PGATE to PSRC.
-- **Input clamps:** 5.0SMDJ58A and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
+- **Input clamps:** 5.0SMDJ58A (not found in stock; the 5.0SMDJ54A is proposed instead, not simulated) and 22 nF + 10 ohm from VBUS48 to GND. 100 ohm into VS; small low-leakage diodes from GND to VS, CS+, CS- and ISCP (those pins allow only -1 V).
 - **Overvoltage detector:** TLV431B, 100k / 2.05k 0.1 %, 10 nF, trips at 60.1-63.3 V over temperature (C). It needs hysteresis, see below.
 - **Hardware cut-off:** two TLV9024 quad comparators as window comparators on the three current amplifiers and on their sum, a latch, and a buffer that forces all six gate inputs low. Amplifier gain 10. About 2-4 us from a visible crossing to bridge off (E).
 - **Trip, corrected 2026-12-22.** 34 A is the lowest value the hardware may ever trip at, not the nominal. The amplifier input offset is +/-3 mV and the comparators do not get firmware's zero calibration. On the summed currents three offsets add up. Gain 10, all errors at worst (C); turn-off current with PWM running, 240 uH, 4 us to bridge off (S, two seeds, half step agrees within 0.2 A):
@@ -136,8 +136,8 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
    - Turn-off after a freeze that starts at up to 32 A: 47 A at worst (S, 70 us timer; 48 A at 76 us). A freeze during an overcurrent is not covered.
 2. **Overvoltage detector hysteresis:** it reconnects about 170 us after a trip with VM still about 6 V higher (S). No values chosen.
 3. **Short on VM at plug-in (blocker, drafted, not simulated):** without a bypass Q7 goes about 50 times over its safe area (S).
-   - 2.2k from VBUS48 to VM charges the capacitors: about 0.7 s to 44 V, 0.26 J, 1.2 W into a permanent short, 1.5 W at 58 V (C). It needs a 2 W part.
-   - INP comes from VM through a 15 V Zener and 100k / 36k, with a 12 V clamp on INP. Q7 turns on once VM passes 18-24 V and off below 17-23 V (C: 5 % Zener, its drift from -20 to 105 C, INP limits). Required: off at 28 V or less, tolerance and cold included. A 20 V Zener would reach 28.4 V when hot. **Any fault on VM below about 1.25k keeps the board off at 50.4 V**, so this also catches partial shorts, not only hard ones. Without the clamp INP would reach 19.7 V with VM at 88 V, against a limit of 20 V.
+   - 2.0k (was 2.2k) from VBUS48 to VM charges the capacitors: about 0.6 s to 44 V, 0.26 J, 1.3 W into a permanent short, 1.7 W at 58 V (C). 2 W surge part.
+   - INP comes from VM through a 15 V Zener and 100k / 36k, with a 12 V clamp on INP. Q7 turns on once VM passes 18-24 V and off below 17-23 V (C: 5 % Zener, its drift from -20 to 105 C, INP limits). Required: off at 28 V or less, tolerance and cold included. A 20 V Zener would reach 28.4 V when hot. **Any fault on VM below about 1.15k keeps the board off at 50.4 V**, so this also catches partial shorts, not only hard ones. Without the clamp INP would reach 19.7 V with VM at 88 V, against a limit of 20 V.
    - U6 must not start before Q7 is on: it draws more power than the bypass can supply, and VM would stall. So U6's EN follows INP through 100k and 470 nF, and U2 stays asleep (ENABLE low).
    - To check: EN against VIN + 0.3 V when the supply is removed, repeated restarts after a fault that clears itself, brown-out at low pack voltage, the overvoltage detector on the same node.
    - It protects at plug-in only. A part that fails while running is item 8.
@@ -157,10 +157,21 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 5. **Bus reading within +/-1.5 %:** needs VREFINT correction plus one calibration point per board: 1.4 % with all errors added (C, firmware). VREFINT alone gives 2.4 % added up, so **the +/-2 % ranges above are not guaranteed without calibration either.** Ripple is estimated at 4-8 V peak to peak (E); averaging over a period is possible and adds about 21 us plus the wait for the next tick.
 6. **Outline and height:** round, 78 mm, in a rear bay, parts at most 3.3 mm high. **All parts fit (placement on paper, `placement/`, not routed):** 239 items including 26 bus capacitors and 39 test pads fill about half of one side. Only the encoder sits on the back.
    - Checked: at least 0.24 mm between outlines, 0.5 mm to the edge, capacitor edges at least 3.6 mm from a screw centre. USB overhangs the edge at its corners on purpose, toward its slot.
-   - **Sizes of the new parts are partly assumed** (packages without a chosen part number). Coordinates: board centre, x right, y up, seen from the parts side. B1-B26 are the bus capacitors.
+   - New parts, stock, footprints and second sources: `placement/PARTS.md`. Coordinates: board centre, x right, y up, seen from the parts side. B1-B26 are the bus capacitors.
    - Eight M2.5 screws on radius 28 mm. Six would strain the board more under the thermal pad.
    - XT30 connectors do not fit. Power, CAN and phases become solder pads.
-   - **To solve in routing:** the input switch sits right, the bridge left, so up to 25 A crosses the board under U1 and has to stay away from the encoder at the centre. 17-20 A also passes straight through from input to output pads. Both need plane areas in the inner layers; `POWER-COPPER.md` decides. The magnetic field at the encoder is not calculated.
+   - **Current past the encoder: solved by placement.** The input switch now sits beside the bridge. The encoder senses only fields parallel to the board, at least 30 mT; its magnet gives about 90-105 mT there (C). Error by hand (C, strips without iron; magnet 90 mT):
+
+     | Path | Error, shaft degrees | Copper loss at 100 C | Length |
+     |---|---|---|---|
+     | Old: switch right of the encoder, 25 A straight to the farthest leg | 0.53 | 0.4 W | 37 mm to the nearest leg |
+     | **New: switch beside the bridge, 25 A** | **0.005** | **0.1 W** | **8 mm** |
+     | All bridge currents together, new | 0.007 | | |
+     | Feed-through 20 A straight across, supply alone | 0.51 | | |
+     | Feed-through straight, return on top | 0.09 | 1.0 W at 20 A | 68 mm |
+     | **Feed-through round the edge, return on top (chosen)** | **0.003** | 2.1 W at 20 A, 0.5 W at 10 A | 99 mm |
+
+     For comparison, the encoder's own linearity is stated as 0.07 degrees. The feed-through strip is 8 mm wide at radius 33 mm on the right-hand side, supply on F and In1, return on In2 and B. It passes under the USB socket. The motor's own field is a separate check.
 7. **Reversed supply:** TVS survival against the fuse is likely but not proven. Not simulated.
 8. **Resistive faults below about 20 A (blocker), candidate found:** U7 (TPS48111) has a temperature input for one MMBT3904 on the board. It opens the input at 150 C (140-160 C) and stays off until its EN or supply is cycled, without firmware. Limits: one spot only, and Q7/Q8 must still work. Whether it is fast enough and where it has to sit comes from the requested simulation. More spots would need NTCs and comparators pulling INP low. The burn test stays.
 9. **Heat (C, not simulated, 12-18 K/W from one FET to the housing assumed, 24 kHz, highest on-resistance):**
@@ -190,7 +201,7 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
 17. **Temperature reduction, accepted, not built:** from 80 C at the NTC, zero current at 90 C, fault at 93 C. The top follows from U1 (about 93 C next to it), not from the FETs. Arming gets its own limit, planned at 80 C and never below about 75 C. A joint at zero current sinks, so the first version warns over CAN before the current goes down, with the limit now, the reason and the time until it drops further. The text belongs in `PROTOCOL.md`.
 18. **Supply current per drive:** calculated by firmware from duty and phase current. U7 has a current monitor output and U1 has a free analog pin (PB2, pin 18), but the monitor shows current drawn only, not fed back. It has 0.2 A offset at 1 mOhm and about 4 % error with shunt and resistor (C). Not worth adding. The pin now goes to the motor's temperature sensor, item 21.
 19. **Gate buffer (proposed):** two SN74LVC08A quad AND gates on 3.3 V, each gate input ANDed with "not tripped". Pull-downs on all six inputs keep the outputs low while U1 is in reset.
-    - Delay at most 4.1 ns at 3.3 V (TI, headline figure; the table over temperature is still to be read), so the skew is at most about that. It takes nothing noticeable from the dead time.
+    - Delay 1 to 5.5 ns at 3.3 V up to 125 C, at most 1.5 ns between gates of one chip (TI data sheet). It takes nothing noticeable from the dead time.
     - **Dead time at the FETs (C):** U1 gives 0.5 us. The gate needs up to 0.36 us to discharge (72 nC at 200 mA). Measured from one gate falling below 2 V to the other rising above 2 V, expect about 0.25-0.35 us. U2 also waits for the gate to be off and then adds 0.1 us, so overlap is prevented even if the input dead time runs short. U2's delay is given as 0.2 us typical, without a maximum or a matching figure.
 20. **Test points, reachable with the board running:** VBUS48, VM, 12 V, 5 V and 3.3 V, each with a GND pad beside it; all six gates, each with its source; the three current amplifier outputs; latch state, nFAULT, ENABLE; one high-side gate input before the buffer; the four trip thresholds below. 39 pads of 1.1 mm. The gate and amplifier pads sit directly on the existing trace, without a branch. All fit in the placement.
     - "12 V" is U2's low-side gate supply (VGLS), about 11 V typical. There is no separate 12 V rail.
@@ -198,8 +209,8 @@ Working basis, agreed in writing by the supply side. **Firmware accepts it only 
     - **3.3 V from a debug probe with the bus off:** U5 must not see more than 0.3 V from output to input. It needs one more Schottky diode (MBR0540T1G, already on the parts list) from 3.3 V to its input. Without it, do not power the board from the probe. Current limit 100 mA; never together with the bus or USB.
 21. **Input for a temperature sensor in the motor (proposed), PB2, pin 18:** 10k NTC to GND, same curve as R10. 10k pull-up to 3.3 V on the wire side, then 47k, a clamp of two BAS416 to 3.3 V and GND with 22 nF, then 10k to the pin and 68k from the pin to GND. About 0.7 ms.
     - **Winding shorted to the sensor wire (C):** at 60 V the pin sees about 3.8 V against a 4.0 V limit, and 6.9 mA flows into the 3.3 V rail, which U1 and the encoder take up. The pull-up gets 0.32 W, 0.72 W for the short moments at 88 V, so it is a 1 W part. At 0 V or slightly below, the pin current stays below 0.1 mA.
-    - **Winding shorted to the sensor's ground wire** is a phase-to-ground short through a thin wire. A fusible 100 ohm resistor in that wire is proposed so that it opens and not the board. No part chosen, not tested; firmware subtracts the 100 ohm.
-    - Readings (C): 0.86 V at 25 C, 0.25 V at 80 C, 0.16 V at 100 C, 0.10 V at 120 C, each plus the effect of the 100 ohm. One ADC step is 0.23 C at 100 C and 0.4 C at 120 C. Open wire 1.66 V, shorted sensor about 0 V, short to a winding at bus voltage above 3 V.
+    - **Winding shorted to the sensor's ground wire** is a phase-to-ground short through a thin wire. A 2.0k 2 W resistor in that wire limits it to 30 mA. It takes 1.8 W at 60 V, so nothing has to burn open. Firmware subtracts the 2.0k.
+    - Readings (C), 2.0k included: 0.94 V at 25 C, 0.47 V at 80 C, 0.41 V at 100 C, 0.37 V at 120 C, 0.34 V at 140 C. One ADC step is 0.33 C at 100 C and 0.5 C at 120 C. The resistor's 1 % adds 0.8 C at 100 C and 1.5 C at 120 C. Open wire 1.66 V, shorted sensor 0.30 V, short to a winding at bus voltage above 3 V.
 
 ## Firmware answers (2026-12-22, draft PR #10, `firmware/torc-a27/NOTES.md`)
 

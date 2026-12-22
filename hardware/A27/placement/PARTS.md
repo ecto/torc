@@ -1,0 +1,37 @@
+# A27: new parts for the 30 A design (2026-12-22)
+
+Paper only. **Nothing was ordered or put in a cart.** Stock and prices are LCSC's on 2026-12-22, price at about 100 pieces. They change daily. Data sheets: `https://www.lcsc.com/product-detail/<LCSC number>.html`.
+
+**Footprints:** "own" = already in `Muni.pretty`. "KiCad" = KiCad 10.0.9 library, land size read from the file. None of the KiCad ones is copied into the project yet, and pin 1 is not checked yet. Both happen before routing.
+
+| Ref | Part | LCSC | Stock | $ | Package, land in mm | Footprint | Second source |
+|---|---|---|---|---|---|---|---|
+| B1-B26 | CL32Y106KCV6PNE, 10 uF 100 V X7S | C22380050 | 9,278 (**357 boards**) | 0.55 | 1210 | own | GRM32EC72A106KE05L C576517; its DC curve must be checked first |
+| U7 | TPS48111LQDGXRQ1 | C17558994 | 10,295 | 2.46 | VSSOP-19, 5.85 x 5.1 | **to draw**, from TI drawing DGX | none |
+| UC1-UC3 | TLV9024RTER, open drain, 0.1 us | C3658714 | **629 (209 boards)** | 1.14 | WQFN-16 3 x 3, 3.4 x 3.4 | KiCad `Texas_RTE...`; pad size to check | TSSOP-14 version C3658411: 5 in stock |
+| UG1, UG2 | SN74LVC08APWR | C465737 | 13,528 | 0.26 | TSSOP-14, 7.3 x 4.3 | KiCad | 74LVC08APW Nexperia C6053, 6,145, same pins |
+| ULAT | SN74LVC1G74DCUR | C70285 | 22,739 | 0.38 | VSSOP-8, 4.05 x 1.85 | KiCad | 74LVC1G74DC Nexperia C503431, 2,690 |
+| UOV | TLV431BIDBZR | C398375 | 12,198 | 0.23 | SOT-23, 3.35 x 2.5 | KiCad | TLV431BQDBZR C398374, 27,065 |
+| RS1 | 1 mOhm 3 W, HoLLR2512-3W-1mR-1% | C2994638 | 33,760 | 0.07 | 2512 | own | HoJLR2512 C2903470, 238,300 |
+| R20-R22 | 3 mOhm 3 W, HoLLR2512-3W-3mR-1% | C2994641 | 6,230 | 0.06 | 2512, four-wire land | own | HoYLR2512 C5375459, 76,470 |
+| DVM, DBUS | 5.0SMDJ54A | C522700 | **152 (76 boards)** | 0.29 | SMC, 10.1 x 2.5 | KiCad | **none at LCSC** |
+| QF | FDN86246, 150 V N-FET | C891118 | 1,232 | 0.50 | SOT-23 | KiCad | TM05N10MI, 100 V, C7422777, 3,000 |
+| DZF | 60 V Zener LMSZ5264BT1G | C883189 | 2,420 | 0.03 | SOD-123 | own | none checked |
+| DZG, DZI | 15 V Zener MMSZ5245B | C177050 | 6,880 | 0.04 | SOD-123 | own | BZT52C15 C668893, 7,800 |
+| DCI | 12 V Zener LBZT52C12T1G | C12747 | 29,180 | 0.03 | SOD-123 | own | BZT52 types from several makers |
+| QT | MMBT3904 | C374995 | 21,093 | 0.01 | SOT-23 | KiCad | MMBT3904X C5156716, 33,150 |
+| QNF | BSS138 | C5190146 | 30,750 | 0.02 | SOT-23 | KiCad | 2N7002 C5224215, but it needs more gate voltage |
+| DT, DN, DW | BAS416 | C7502719 | 662,700 | 0.01 | SOD-323, 2.7 x 0.45 | KiCad | BAS416 Nexperia C89953, 2,061 |
+| RBY, RW5 | **2.0k** 2 W surge, SR2512FK-7W2KL | C876851 | 3,315 | 0.16 | 2512 | own | none found at 2.2k or 2.0k with stock |
+| RW1 | 10k 1 W, 25121WF1002T4E | C270956 | 5,130 | 0.06 | 2512 | own | none with stock |
+| U3 | MT6835GT-STD-R | C2932578 | **0** | 3.56 | TSSOP-16 | own | **MT6826SGT, same 16 pins**, C49257134 1,251 and C27636731 236, $2.39 |
+
+Small resistors and capacitors (0603, 0805) are standard values and not listed.
+
+## What this changes
+
+1. **Encoder:** the MT6835 was in stock earlier and shows 0 now. The MT6826S has the same pin list, the same field range (30-1,000 mT), the same speed limit and the same stated linearity after calibration. It has 15 bits instead of 21. Firmware has to check registers and reading time.
+2. **Clamps:** the 5.0SMDJ58A planned for the input was not found at LCSC. The SMDJ58A (C43060991) is a 3 kW part and reaches 93.6 V already at 32 A. **Proposal: the 5.0SMDJ54A on both sides.** Both sides see the same bus voltage, and it clamps lower. To simulate: input clamp, unplugging, reversed supply.
+3. **Bypass:** 2.0k instead of 2.2k. A permanent short then heats it with 1.3 W at 50.4 V and 1.7 W at 58 V, on a 2 W part. Faults on VM below about 1.15k keep the board off (was 1.25k).
+4. **Sensor ground wire:** no fusible resistor with stock. The same 2.0k 2 W part goes there instead. It survives 60 V permanently (1.8 W), so nothing has to burn open. The price is resolution: about 0.33 C per ADC step at 100 C, and 1 % tolerance is about 0.8 C.
+5. **Short for 100 boards:** the clamps (enough for 76) and the MT6835 (none). For a first batch of 10 everything except the MT6835 is available.
