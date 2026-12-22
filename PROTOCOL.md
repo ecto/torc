@@ -158,6 +158,7 @@ Currents are phase amplitudes (peak, not RMS). Nothing here has run on hardware.
 | 0x200 + node | drive → host | Status | 100 Hz | in firmware |
 | 0x280 + node | drive → host | Supply | 100 Hz | **specified, not in firmware yet** |
 | 0x300 + node | drive → host | Motion | 100 Hz | in firmware |
+| 0x380 + node | drive → host | Endurance | 100 Hz | **specified, not in firmware yet** |
 
 The bytes of Command, Status and Motion are described in
 `firmware/torc-a27/src/can.rs`.
@@ -214,10 +215,42 @@ promise, and it gets shorter if the current rises.
 
 - Reason set, time running or 65534: lower the current or put the load down.
 - Never plan a move that needs more than the limit now.
-- Frames missing, or the counter standing still, for 100 ms: treat the drive as
-  lost. Do not keep using the last limit.
+- Hold loads below the holding limit in Endurance. Use more only for moves that
+  end before the time does.
+- Frames missing, or the counter standing still, for 200 ms: treat the time as
+  up. Do not keep using the last limit.
 - This frame does not announce faults. A fault turns the bridge off at once and
   without warning.
+
+**How fast limits fall.** Phase heating and board temperature lower a limit
+gradually, never in one step. The fastest rate will be stated here once the
+heating curves exist. This promise does not cover low voltage, which can fall
+within milliseconds, a lower supply limit from the host, or faults.
+
+### Endurance
+
+What the drive can hold, for planning ahead. Limits only says what is possible
+now.
+
+| Byte | Type | Meaning |
+|------|------|---------|
+| 0-1 | u16 | Holding limit: q current without a time limit, at standstill [10 mA] |
+| 2-3 | u16 | Time at the middle current, from now [ms] |
+| 4-5 | u16 | Time at the peak current, from now [ms] |
+| 6 | u8 | Counter, +1 per frame, wraps |
+| 7 | | Reserved: sent as 0, ignored by the host |
+
+- The peak current is the drive's rating. The middle current is halfway between
+  the holding limit and the peak.
+- The times end when the limit starts to fall below that current. 0: not
+  available now. 65535: no time limit. Longer times are sent as 65534.
+- For a current in between, use the time of the next higher of the two. The real
+  time is longer.
+- All values assume standstill at the worst rotor angle, where one phase carries
+  the most. A turning motor spreads the heat and lasts longer.
+- They cover heat only, at the board temperature of now. They fall as the board
+  warms up, and do not include voltage or supply limits.
+- Using one current shortens the times for the others.
 
 ### Supply current limits
 
@@ -290,7 +323,6 @@ dominates: a draw limit of 0.6 A or less allows no motoring at all.
 **Still open**
 
 - The safe values, the upper bounds and the 50 ms.
-- How much warning the host needs to put a load down. A peak current lasts only
-  seconds, so the host must know this before it asks for one.
+- The holding limit, the times and the fastest rate, which need heating curves.
 - The voltage at which the warning starts.
 - The temperatures and the heating model.
