@@ -2,6 +2,10 @@
 
 **HOLD · Do not fabricate, populate or power.** Start with the [A2.0 bridge change and placement comparison](A2/bridge.md), then the [A1 electrical audit and release blockers](A2/review.md). The 60 mm Si controller explores a nominal 48 V bus, two 2+2 power/CAN connectors, direct USB and a centered rear encoder. It is not the Ethernet firmware target.
 
+**A2.7: don't plug in USB while the 48 V bus is live.** If the upper transistor in the 5 V converter `U6` shorts, the full bus voltage lands on the 5 V line, and only the 40 V diode `D2` stands between that and the computer. Program and debug with the bus disconnected.
+
+**A2.7, open, blocks the next order:** the 5 V line has no protection against that fault. There's no clamp, no fuse and no cut-off behind `U6` (LMR51606). The voltage reaches the CAN transceiver `U4` and the 3.3 V regulator `U5` (6 V at most), and the processor behind it. Read from the schematic on 2026-12-22, not measured. Either add the protection or write down why it isn't needed.
+
 [A2.2 pour study](A22/a22.md) adds ground and bus pours over A2.1's copper and measures the result; `rebuild-a22.sh`.
 
 [A2.3 connector study](A23/a23.md) replaces the bus, USB and debug solder pads with plugs and adds a generated legend; `rebuild-a23.sh`. Unbuilt, on hold.
